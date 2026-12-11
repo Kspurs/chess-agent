@@ -1,0 +1,28 @@
+base_model: training/models/qwen2.5-0.5b-instruct
+output_dir: training/runs/qwen2.5-0.5b-chess-lora-smoke
+
+# CPU-friendly proof-of-pipeline config. This is for producing a real local
+# adapter quickly; use qwen3-4b-lora.yaml for a higher-quality chess agent run.
+max_seq_length: 512
+num_train_epochs: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 1
+learning_rate: 0.0002
+warmup_ratio: 0.0
+weight_decay: 0.0
+logging_steps: 1
+save_steps: 20
+seed: 42
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+
+quantization:
+  load_in_4bit: false

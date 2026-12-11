@@ -80,21 +80,43 @@ describe("AgentRuntime", () => {
       .run("hello", [{ role: "system", content: "untrusted replacement" }]);
   });
 
-  it("enforces step and token limits", async () => {
-    const looping: AgentModel = {
-      respond: async () => ({
-        type: "tool_calls",
-        calls: [{ id: crypto.randomUUID(), name: "list_recent_games", arguments: {} }]
-      })
+  it("injects retrieved context into the trusted system prompt", async () => {
+    const model: AgentModel = {
+      respond: async ({ messages }) => {
+        expect(messages[0]?.role).toBe("system");
+        expect(messages[0]?.content).toContain("Retrieved reference context");
+        expect(messages[0]?.content).toContain("Reviews do not support racingKings yet");
+        return { type: "final", message: "Done" };
+      }
     };
-    await expect(new AgentRuntime(looping, executor(), new MemoryTraceSink(), { systemPolicy: "policy", maxSteps: 2 }).run("loop"))
-      .rejects.toMatchObject({ code: "STEP_LIMIT" });
+    const retriever = {
+      retrieve: async () => [{
+        id: "variants#1",
+        title: "Variant support",
+        source: "variants.md",
+        content: "Reviews do not support racingKings yet.",
+        score: 1
+      }]
+    };
+    await new AgentRuntime(model, executor(), new MemoryTraceSink(), { systemPolicy: "trusted policy", retriever })
+      .run("review my racingKings game");
+  });
 
-    const expensive: AgentModel = {
-      respond: async () => ({ type: "final", message: "too much", usage: { inputTokens: 6, outputTokens: 5 } })
+  it("allows tool loops beyond the former step limit", async () => {
+    let turns = 0;
+    const looping: AgentModel = {
+      respond: async () => {
+        turns += 1;
+        return turns > 12
+          ? { type: "final", message: "finished after a long tool loop" }
+          : {
+              type: "tool_calls",
+              calls: [{ id: crypto.randomUUID(), name: "list_recent_games", arguments: {} }]
+            };
+      }
     };
-    await expect(new AgentRuntime(expensive, executor(), new MemoryTraceSink(), { systemPolicy: "policy", maxTokens: 10 }).run("hello"))
-      .rejects.toMatchObject({ code: "TOKEN_LIMIT" });
+    await expect(new AgentRuntime(looping, executor(), new MemoryTraceSink(), { systemPolicy: "policy" }).run("loop"))
+      .resolves.toMatchObject({ steps: 13, message: "finished after a long tool loop" });
   });
 
   it("normalizes model failures", async () => {

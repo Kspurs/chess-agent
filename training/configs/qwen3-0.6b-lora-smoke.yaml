@@ -1,0 +1,28 @@
+base_model: training/models/qwen3-0.6b
+output_dir: training/runs/qwen3-0.6b-chess-lora-smoke
+
+# CPU-friendly proof-of-pipeline config. This is intentionally tiny; use the
+# 4B config for a real chess-coach quality run on a GPU/MPS-capable machine.
+max_seq_length: 512
+num_train_epochs: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 1
+learning_rate: 0.0002
+warmup_ratio: 0.0
+weight_decay: 0.0
+logging_steps: 1
+save_steps: 20
+seed: 42
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+
+quantization:
+  load_in_4bit: false

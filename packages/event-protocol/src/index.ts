@@ -20,6 +20,16 @@ export interface ReviewMomentEvent {
   readonly bestLine: readonly string[];
 }
 
+export interface ReviewPositionEvent {
+  readonly ply: number;
+  readonly fen: string;
+  readonly perspective: "white" | "black";
+  readonly score: { readonly type: "centipawn" | "mate"; readonly value: number };
+  readonly bestMove?: string;
+  readonly bestLine: readonly string[];
+  readonly depth: number;
+}
+
 interface EventEnvelope<Type extends string, Payload> {
   readonly version: typeof EVENT_PROTOCOL_VERSION;
   readonly id: EventId;
@@ -46,7 +56,7 @@ export type PlatformEvent =
   | EventEnvelope<"analysis.progress", { readonly jobId: JobId; readonly progress: number }>
   | EventEnvelope<"analysis.failed", { readonly jobId: JobId; readonly message: string }>
   | EventEnvelope<"analysis.completed", { readonly jobId: JobId; readonly reviewId: ReviewId }>
-  | EventEnvelope<"review.completed", { readonly reviewId: ReviewId; readonly gameId: GameId; readonly criticalMoments: readonly ReviewMomentEvent[] }>
+  | EventEnvelope<"review.completed", { readonly reviewId: ReviewId; readonly gameId: GameId; readonly criticalMoments: readonly ReviewMomentEvent[]; readonly positions?: readonly ReviewPositionEvent[] }>
   | EventEnvelope<"puzzle.started", { readonly puzzleId: PuzzleId; readonly fen: string; readonly rating: number; readonly themes: readonly string[] }>
   | EventEnvelope<"puzzle.feedback", { readonly puzzleId: PuzzleId; readonly correct: boolean; readonly message: string }>
   | EventEnvelope<"ui.open_panel", { readonly panel: "game" | "review" | "puzzle"; readonly resourceId: string }>;

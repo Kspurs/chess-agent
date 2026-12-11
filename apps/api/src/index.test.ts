@@ -39,6 +39,61 @@ describe("API", () => {
     await app.close();
   });
 
+  it("analyzes a displayed position with Stockfish", async () => {
+    const app = createApi({
+      authenticate: { authenticate: async () => "user_1" as UserId },
+      agent: { run: async () => result },
+      positionAnalyzer: {
+        analyze: async (fen) => ({
+          fen,
+          perspective: "white",
+          score: { type: "centipawn", value: 32 },
+          bestMove: "e2e4",
+          bestLine: ["e2e4", "e7e5"],
+          depth: 18
+        })
+      }
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/analysis/position",
+      headers: { authorization: "token" },
+      payload: { fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ bestMove: "e2e4", score: { value: 32 }, depth: 18 });
+    await app.close();
+  });
+
+  it("submits an interactive board move to the active puzzle", async () => {
+    const submitted: Array<{ userId: string; puzzleId: string; move: string }> = [];
+    const app = createApi({
+      authenticate: { authenticate: async () => "user_1" as UserId },
+      agent: { run: async () => result },
+      puzzleMoves: {
+        submitMove: async (userId, puzzleId, move) => {
+          submitted.push({ userId, puzzleId, move });
+          return {
+            correct: true,
+            complete: true,
+            fen: "8/8/8/8/8/8/1K6/7k b - - 1 1",
+            message: "Puzzle solved."
+          };
+        }
+      }
+    });
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/puzzles/puzzle_1/moves",
+      headers: { authorization: "token" },
+      payload: { move: "a1b2" }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ correct: true, complete: true, message: "Puzzle solved." });
+    expect(submitted).toEqual([{ userId: "user_1", puzzleId: "puzzle_1", move: "a1b2" }]);
+    await app.close();
+  });
+
   it("runs the agent and records replayable session events", async () => {
     const userId = "user_1" as UserId;
     const app = createApi({
@@ -106,6 +161,15 @@ describe("API", () => {
                   classification: "mistake",
                   themes: ["king safety"],
                   bestLine: ["a1b1"]
+                }],
+                positions: [{
+                  ply: 0,
+                  fen: "8/8/8/8/8/8/8/K6k w - - 0 1",
+                  perspective: "white",
+                  score: { type: "centipawn", value: 80 },
+                  bestMove: "a1b1",
+                  bestLine: ["a1b1"],
+                  depth: 18
                 }]
               }
             }
@@ -122,6 +186,7 @@ describe("API", () => {
     const completed = snapshot.json().events.find((event: { type: string }) => event.type === "review.completed");
     expect(completed.payload).toMatchObject({ reviewId: "review_1", gameId: "game_1" });
     expect(completed.payload.criticalMoments[0]).toMatchObject({ ply: 12, classification: "mistake" });
+    expect(completed.payload.positions[0]).toMatchObject({ ply: 0, bestMove: "a1b1", score: { value: 80 } });
     await app.close();
   });
 
@@ -149,6 +214,39 @@ describe("API", () => {
     expect(watched).toEqual(["game_live"]);
     await app.close();
     expect(closed).toBe(true);
+  });
+
+  it("publishes the board position when recent games are listed", async () => {
+    const recentGames: AgentRunResult = {
+      ...result,
+      messages: [{
+        role: "tool",
+        toolCallId: "call_recent",
+        name: "list_recent_games",
+        content: JSON.stringify({
+          ok: true,
+          value: {
+            items: [{
+              game: {
+                id: "game_previous",
+                status: "finished",
+                currentFen: "8/8/8/8/8/8/8/K6k w - - 0 1",
+                moves: [{ san: "Kh2", uci: "a1a2" }]
+              }
+            }]
+          }
+        })
+      }]
+    };
+    const app = createApi({
+      authenticate: { authenticate: async () => "user_1" as UserId },
+      agent: { run: async () => recentGames }
+    });
+    await app.inject({ method: "POST", url: "/v1/agent/runs", headers: { authorization: "token" }, payload: { sessionId: "recent", message: "show my previous game" } });
+    const snapshot = await app.inject({ method: "GET", url: "/v1/sessions/recent/events/snapshot", headers: { authorization: "token" } });
+    const board = snapshot.json().events.find((event: { type: string }) => event.type === "board.position_changed");
+    expect(board.payload).toMatchObject({ gameId: "game_previous", fen: "8/8/8/8/8/8/8/K6k w - - 0 1", status: "finished" });
+    await app.close();
   });
 
   it("starts automatic progress monitoring for review jobs", async () => {

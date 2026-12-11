@@ -25,6 +25,16 @@ export interface CriticalMoment {
   readonly depth: number;
 }
 
+export interface ReviewedPosition {
+  readonly ply: number;
+  readonly fen: Fen;
+  readonly perspective: "white" | "black";
+  readonly score: EngineScore;
+  readonly bestMove?: UciMove;
+  readonly bestLine: readonly UciMove[];
+  readonly depth: number;
+}
+
 export interface ReviewArtifact {
   readonly id: ReviewId;
   readonly gameId: GameId;
@@ -32,6 +42,7 @@ export interface ReviewArtifact {
   readonly generatedAt: string;
   readonly engineDepth: number;
   readonly criticalMoments: readonly CriticalMoment[];
+  readonly positions: readonly ReviewedPosition[];
   readonly analyzedPositions: number;
 }
 
@@ -124,6 +135,19 @@ export class GameReviewService {
         generatedAt: this.#now().toISOString(),
         engineDepth: this.#depth,
         criticalMoments: selectCriticalMoments(game, positions, analyses, this.#maxMoments),
+        positions: analyses.flatMap((analysis, ply) => {
+          const score = analysis.variations[0]?.score;
+          if (score === undefined) return [];
+          return [{
+            ply,
+            fen: analysis.fen,
+            perspective: analysis.perspective,
+            score,
+            ...(analysis.bestMove === undefined ? {} : { bestMove: analysis.bestMove }),
+            bestLine: analysis.variations[0]?.moves ?? [],
+            depth: analysis.depth
+          }];
+        }),
         analyzedPositions: analyses.length
       };
       this.#reviews.set(reviewId, artifact);

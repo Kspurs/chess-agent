@@ -1,0 +1,36 @@
+<view class="masthead">
+  <view class="masthead-inner">
+    <view class="wordmark">CHESS AGENT</view>
+    <view class="masthead-title">国际象棋资讯</view>
+    <view class="masthead-note">关注国际棋联与 Lichess 官方动态</view>
+    <text class="knight" aria-hidden="true">♞</text>
+  </view>
+</view>
+
+<view class="feed">
+  <view class="toolbar">
+    <view class="filters">
+      <button wx:for="{{filters}}" wx:key="*this"
+        class="filter {{filter === item ? 'selected' : ''}}"
+        data-source="{{item}}" bindtap="selectFilter">{{item}}</button>
+    </view>
+    <button class="refresh" bindtap="refresh" disabled="{{loading}}">{{loading ? '更新中…' : '刷新'}}</button>
+  </view>
+  <view class="status">{{status}}</view>
+
+  <view wx:if="{{featured}}" class="featured">
+    <view class="story-meta">{{featured.source}} · {{featured.date}}</view>
+    <view class="featured-title">{{featured.title}}</view>
+    <button class="featured-link" data-url="{{featured.url}}" bindtap="copyArticle">复制原文链接 ↗</button>
+  </view>
+  <view wx:else class="empty">该来源暂无资讯，试试切换来源或刷新。</view>
+
+  <view wx:if="{{stories.length}}" class="stories">
+    <view class="section-title">更多资讯</view>
+    <view wx:for="{{stories}}" wx:key="url" class="story">
+      <view class="story-meta">{{item.source}} · {{item.date}}</view>
+      <view class="story-title">{{item.title}}</view>
+      <button class="story-link" data-url="{{item.url}}" bindtap="copyArticle">复制原文链接 ↗</button>
+    </view>
+  </view>
+</view>

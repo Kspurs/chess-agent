@@ -20,6 +20,8 @@
     "test:stockfish": "RUN_STOCKFISH_INTEGRATION=true vitest run services/engine/src/stockfish.integration.test.ts",
     "test:ollama": "RUN_OLLAMA_INTEGRATION=true vitest run packages/agent-runtime/src/ollama.integration.test.ts",
     "eval": "vitest run evaluations",
+    "harness:agent": "vitest run evaluations/agent-quality-harness.test.ts",
+    "harness:local": "node scripts/local-harness.mjs",
     "test:watch": "vitest"
   },
   "devDependencies": {

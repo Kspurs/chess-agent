@@ -28,6 +28,11 @@ describe("GameReviewService", () => {
       gameId: created.game.id,
       engineDepth: 16,
       analyzedPositions: 3,
+      positions: [
+        { ply: 0, perspective: "white", score: { type: "centipawn", value: 250 }, bestMove: "e2e4" },
+        { ply: 1, perspective: "black", score: { type: "centipawn", value: 0 }, bestMove: "e2e4" },
+        { ply: 2, perspective: "white", score: { type: "centipawn", value: -20 }, bestMove: "e2e4" }
+      ],
       criticalMoments: [{ ply: 1, classification: "blunder", lossCentipawns: 250 }]
     });
     expect(job.result?.criticalMoments[0]?.bestLine).toEqual(["e2e4"]);
@@ -77,4 +82,3 @@ function analysis(fen: Fen, depth: number, score: number): EngineAnalysis {
     }]
   };
 }
-

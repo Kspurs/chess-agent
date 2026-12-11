@@ -16,6 +16,7 @@
     "@chess-agent/event-protocol": "workspace:*",
     "@chess-agent/platform-adapter": "workspace:*",
     "@chess-agent/puzzle": "workspace:*",
+    "@chess-agent/rag": "workspace:*",
     "@chess-agent/review": "workspace:*",
     "@chess-agent/shared-types": "workspace:*",
     "fastify": "^5.9.0"

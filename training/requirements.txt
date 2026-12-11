@@ -1,0 +1,8 @@
+accelerate>=0.34
+datasets>=2.20
+peft>=0.12
+python-chess>=1.999
+pyyaml>=6.0
+torch>=2.3
+transformers>=4.44
+trl>=0.10

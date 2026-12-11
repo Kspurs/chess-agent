@@ -5,6 +5,7 @@ import {
   type ToolResult
 } from "@chess-agent/agent-tools";
 import type { AgentToolExecutor } from "@chess-agent/agent-tools";
+import { renderRetrievedRagContext, type RagRetriever, type RetrievedRagDocument } from "@chess-agent/rag";
 
 export type AgentMessage =
   | { readonly role: "system" | "user"; readonly content: string }
@@ -57,11 +58,11 @@ export interface TraceSink {
 }
 
 export interface AgentRuntimeOptions {
-  readonly maxSteps?: number;
-  readonly maxTokens?: number;
   readonly timeoutMs?: number;
   readonly systemPolicy: string;
   readonly skills?: readonly string[];
+  readonly retriever?: RagRetriever;
+  readonly retrievalLimit?: number;
 }
 
 export interface AgentRunResult {
@@ -73,8 +74,6 @@ export interface AgentRunResult {
 }
 
 export class AgentRuntime {
-  readonly #maxSteps: number;
-  readonly #maxTokens: number;
   readonly #timeoutMs: number;
 
   constructor(
@@ -83,26 +82,25 @@ export class AgentRuntime {
     private readonly trace: TraceSink,
     private readonly options: AgentRuntimeOptions
   ) {
-    this.#maxSteps = positiveInteger(options.maxSteps ?? 8, "maxSteps");
-    this.#maxTokens = positiveInteger(options.maxTokens ?? 16_000, "maxTokens");
     this.#timeoutMs = positiveInteger(options.timeoutMs ?? 30_000, "timeoutMs");
   }
 
   async run(userMessage: string, history: readonly AgentMessage[] = []): Promise<AgentRunResult> {
     if (userMessage.trim().length === 0) throw new AgentRuntimeError("INVALID_REQUEST", "User message cannot be empty");
-    const messages: AgentMessage[] = [
-      { role: "system", content: assembleInstructions(this.options.systemPolicy, this.options.skills ?? []) },
-      ...history.filter((message) => message.role !== "system"),
-      { role: "user", content: userMessage }
-    ];
-    const usage = { inputTokens: 0, outputTokens: 0 };
-    const inferredActions: AgentUiAction[] = [];
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(new Error("agent run timed out")), this.#timeoutMs);
+    const usage = { inputTokens: 0, outputTokens: 0 };
+    const inferredActions: AgentUiAction[] = [];
     let currentStep = 0;
 
     try {
-      for (let step = 1; step <= this.#maxSteps; step += 1) {
+      const retrieved = await retrieveContext(this.options.retriever, userMessage, this.options.retrievalLimit ?? 4, controller.signal);
+      const messages: AgentMessage[] = [
+        { role: "system", content: assembleInstructions(this.options.systemPolicy, this.options.skills ?? [], retrieved) },
+        ...history.filter((message) => message.role !== "system"),
+        { role: "user", content: userMessage }
+      ];
+      for (let step = 1; ; step += 1) {
         currentStep = step;
         await this.trace.write({ type: "model.started", step });
         const response = await withAbort(
@@ -110,9 +108,6 @@ export class AgentRuntime {
           controller.signal
         );
         addUsage(usage, response.usage);
-        if (usage.inputTokens + usage.outputTokens > this.#maxTokens) {
-          throw new AgentRuntimeError("TOKEN_LIMIT", "Agent exceeded its token budget");
-        }
         await this.trace.write({ type: "model.completed", step });
 
         if (response.type === "final") {
@@ -151,7 +146,6 @@ export class AgentRuntime {
           messages.push(toolMessage(call, result));
         }
       }
-      throw new AgentRuntimeError("STEP_LIMIT", "Agent exceeded its maximum number of steps");
     } catch (error) {
       const normalized = controller.signal.aborted
         ? new AgentRuntimeError("TIMEOUT", "Agent run timed out")
@@ -168,9 +162,9 @@ export class AgentRuntime {
 
 export * from "./openai.js";
 export * from "./ollama.js";
+export * from "./openai-compatible.js";
 
-
-export type AgentRuntimeErrorCode = "INVALID_REQUEST" | "INVALID_MODEL_OUTPUT" | "STEP_LIMIT" | "TOKEN_LIMIT" | "TIMEOUT" | "MODEL_FAILURE";
+export type AgentRuntimeErrorCode = "INVALID_REQUEST" | "INVALID_MODEL_OUTPUT" | "TIMEOUT" | "MODEL_FAILURE";
 
 export class AgentRuntimeError extends Error {
   constructor(readonly code: AgentRuntimeErrorCode, message: string, options?: ErrorOptions) {
@@ -179,6 +173,8 @@ export class AgentRuntimeError extends Error {
   }
 }
 
+export * from "./langchain.js";
+
 export class MemoryTraceSink implements TraceSink {
   readonly events: AgentTraceEvent[] = [];
   async write(event: AgentTraceEvent): Promise<void> {
@@ -186,8 +182,13 @@ export class MemoryTraceSink implements TraceSink {
   }
 }
 
-function assembleInstructions(policy: string, skills: readonly string[]): string {
-  return [policy.trim(), ...skills.map((skill, index) => `Skill ${index + 1}:\n${skill.trim()}`)]
+async function retrieveContext(retriever: RagRetriever | undefined, userMessage: string, limit: number, signal: AbortSignal): Promise<readonly RetrievedRagDocument[]> {
+  if (retriever === undefined) return [];
+  return retriever.retrieve(userMessage, { limit, signal });
+}
+
+function assembleInstructions(policy: string, skills: readonly string[], retrieved: readonly RetrievedRagDocument[]): string {
+  return [policy.trim(), ...skills.map((skill, index) => `Skill ${index + 1}:\n${skill.trim()}`), renderRetrievedRagContext(retrieved)]
     .filter(Boolean)
     .join("\n\n");
 }

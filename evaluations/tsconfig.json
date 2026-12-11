@@ -1,2 +1,1 @@
-{"extends":"../tsconfig.base.json","compilerOptions":{"rootDir":".","outDir":"../dist/evaluations"},"references":[{"path":"../packages/shared-types"},{"path":"../packages/chess-domain"},{"path":"../packages/platform-adapter"},{"path":"../packages/agent-tools"},{"path":"../packages/agent-runtime"}],"include":["**/*.ts"]}
-
+{"extends":"../tsconfig.base.json","compilerOptions":{"rootDir":".","outDir":"../dist/evaluations"},"references":[{"path":"../packages/shared-types"},{"path":"../packages/chess-domain"},{"path":"../packages/platform-adapter"},{"path":"../packages/agent-tools"},{"path":"../packages/rag"},{"path":"../packages/agent-runtime"}],"include":["**/*.ts"]}

@@ -8,4 +8,11 @@ coverage/
 .env.*
 !.env.example
 data/
+external/
+training/data/generated/
+training/data/combined/
+training/models/
+training/runs/
+.venv-training/
+*.gguf
 .DS_Store

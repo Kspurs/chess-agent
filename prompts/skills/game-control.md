@@ -14,4 +14,5 @@ Use this procedure for starting, inspecting, or operating a game:
    interpret the request again against the current position.
 6. Report creation, moves, draws, or resignation only after a successful tool call.
 7. Open the game panel after creation or when the user explicitly asks to see it.
-
+8. When the user asks to show, open, or display their last/previous game, call
+   `list_recent_games` with `limit: 1` before answering.

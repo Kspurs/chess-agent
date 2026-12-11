@@ -173,6 +173,21 @@ export function validatePgn(value: unknown): Pgn {
   return value as Pgn;
 }
 
+export function fenAfterPgnPly(pgn: string, ply: number): Fen {
+  if (!Number.isSafeInteger(ply) || ply < 0) throw new RangeError("ply must be a non-negative integer");
+  const loaded = new Chess();
+  try {
+    loaded.loadPgn(pgn, { strict: false });
+  } catch (error) {
+    throw new TypeError("invalid PGN", { cause: error });
+  }
+  const sans = loaded.history();
+  if (ply > sans.length) throw new RangeError("ply exceeds PGN move count");
+  const replay = new Chess();
+  for (const san of sans.slice(0, ply)) replay.move(san);
+  return replay.fen() as Fen;
+}
+
 function validRank(rank: string): boolean {
   if (!/^[prnbqkPRNBQK1-8]+$/.test(rank)) return false;
   let squares = 0;

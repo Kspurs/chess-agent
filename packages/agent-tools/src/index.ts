@@ -58,6 +58,7 @@ export interface AuditRecord {
   readonly tool: ToolName;
   readonly success: boolean;
   readonly errorCode?: string;
+  readonly errorMessage?: string;
 }
 
 export interface AuditSink {
@@ -171,7 +172,7 @@ export class AgentToolExecutor {
       userId: this.context.userId,
       tool: call.name,
       success: result.ok,
-      ...(result.ok ? {} : { errorCode: result.error.code })
+      ...(result.ok ? {} : { errorCode: result.error.code, errorMessage: result.error.message })
     });
     return result;
   }
@@ -348,6 +349,9 @@ function assertCanMove(game: ChessGame, userId: UserId): void {
 }
 
 function normalizeError(error: unknown): ApiError {
+  if (isProviderError(error)) {
+    return { code: "PROVIDER_UNAVAILABLE", message: error.message, retryable: error.retryable };
+  }
   if (isPlatformError(error)) {
     const code = error.code === "NOT_FOUND" ? "NOT_FOUND"
       : error.code === "CONFLICT" ? "CONFLICT"
@@ -357,11 +361,19 @@ function normalizeError(error: unknown): ApiError {
   }
   if (error instanceof ToolInputError) return { code: "BAD_REQUEST", message: error.message, retryable: false };
   if (error instanceof ToolPolicyError) return { code: "FORBIDDEN", message: error.message, retryable: false };
+  if (error instanceof Error && error.name === "PuzzleServiceError" && "code" in error) {
+    const code = error.code === "NOT_FOUND" ? "NOT_FOUND" : error.code === "COMPLETED" ? "CONFLICT" : "BAD_REQUEST";
+    return { code, message: error.message, retryable: false };
+  }
   return { code: "INTERNAL", message: "Tool execution failed", retryable: true };
 }
 
 function isPlatformError(error: unknown): error is PlatformError {
   return error instanceof Error && "code" in error && "retryable" in error;
+}
+
+function isProviderError(error: unknown): error is Error & { readonly code: "PROVIDER_UNAVAILABLE"; readonly retryable: boolean } {
+  return error instanceof Error && "code" in error && error.code === "PROVIDER_UNAVAILABLE" && "retryable" in error && typeof error.retryable === "boolean";
 }
 
 class ToolInputError extends Error {}

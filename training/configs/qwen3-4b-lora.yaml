@@ -1,0 +1,31 @@
+base_model: Qwen/Qwen3-4B
+output_dir: training/runs/qwen3-4b-chess-lora
+
+# Keep these modest by default so the config can run on a single consumer GPU or
+# Apple Silicon machine after reducing batch size if needed.
+max_seq_length: 2048
+num_train_epochs: 2
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 8
+learning_rate: 0.0002
+warmup_ratio: 0.03
+weight_decay: 0.01
+logging_steps: 10
+save_steps: 250
+seed: 42
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+quantization:
+  load_in_4bit: false

@@ -61,8 +61,17 @@ export interface PuzzleSubmission {
 }
 
 export interface PuzzleRepository {
+  import(records: readonly PuzzleRecord[]): void;
   list(): Promise<readonly PuzzleRecord[]>;
   get(id: PuzzleId): Promise<PuzzleRecord | undefined>;
+}
+
+export interface PuzzleProvider {
+  fetchPuzzle(options: {
+    readonly requestedBy: UserId;
+    readonly rating: number;
+    readonly theme?: string;
+  }): Promise<PuzzleRecord | undefined>;
 }
 
 export class InMemoryPuzzleRepository implements PuzzleRepository {
@@ -135,7 +144,8 @@ export class PuzzleService {
   constructor(
     private readonly repository: PuzzleRepository,
     private readonly now: () => Date = () => new Date(),
-    private readonly progress?: PuzzleProgressRepository
+    private readonly progress?: PuzzleProgressRepository,
+    private readonly provider?: PuzzleProvider
   ) {}
 
   async initialize(): Promise<void> {
@@ -157,6 +167,17 @@ export class PuzzleService {
     await this.initialize();
     const target = options.rating ?? this.ratingFor(options.requestedBy);
     if (!Number.isInteger(target) || target < 400 || target > 3_500) throw new PuzzleServiceError("INVALID_REQUEST", "Puzzle rating must be from 400 to 3500");
+    if (this.provider !== undefined) {
+      const external = await this.provider.fetchPuzzle({
+        requestedBy: options.requestedBy,
+        rating: target,
+        ...(options.theme === undefined ? {} : { theme: options.theme })
+      });
+      if (external === undefined) throw new PuzzleServiceError("NOT_FOUND", "Puzzle provider returned no puzzle");
+      this.repository.import([external]);
+      return this.#activatePuzzle(options.requestedBy, external);
+    }
+
     const recent = new Set(this.#recent.get(options.requestedBy) ?? []);
     const all = (await this.repository.list()).filter((puzzle) =>
       options.theme === undefined || puzzle.themes.includes(options.theme as string)
@@ -169,18 +190,21 @@ export class PuzzleService {
       Math.abs(a.rating - target) - Math.abs(b.rating - target) || String(a.id).localeCompare(String(b.id))
     )[0];
     if (puzzle === undefined) throw new PuzzleServiceError("NOT_FOUND", "No puzzle matches the requested filters");
+    return this.#activatePuzzle(options.requestedBy, puzzle);
+  }
 
-    const key = sessionKey(options.requestedBy, puzzle.id);
+  #activatePuzzle(requestedBy: UserId, puzzle: PuzzleRecord): { readonly puzzleId: PuzzleId } {
+    const key = sessionKey(requestedBy, puzzle.id);
     this.#active.set(key, {
       puzzle,
       startedAt: this.now().toISOString(),
-      ratingBefore: this.ratingFor(options.requestedBy),
+      ratingBefore: this.ratingFor(requestedBy),
       nextIndex: 0,
       hintsUsed: 0,
       completed: false
     });
-    const history = [...(this.#recent.get(options.requestedBy) ?? []), puzzle.id].slice(-50);
-    this.#recent.set(options.requestedBy, history);
+    const history = [...(this.#recent.get(requestedBy) ?? []), puzzle.id].slice(-50);
+    this.#recent.set(requestedBy, history);
     return { puzzleId: puzzle.id };
   }
 

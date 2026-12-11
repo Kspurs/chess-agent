@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChessRules, IllegalMoveError, opposite, parseFen, parseUciMove, validatePgn } from "./index.js";
+import { ChessRules, IllegalMoveError, fenAfterPgnPly, opposite, parseFen, parseUciMove, validatePgn } from "./index.js";
 
 describe("chess value parsing", () => {
   it("accepts valid UCI moves and FEN values", () => {
@@ -20,6 +20,10 @@ describe("chess value parsing", () => {
   it("validates PGN", () => {
     expect(validatePgn("1. e4 e5 2. Nf3 *")).toContain("e4");
     expect(() => validatePgn("not a game")).toThrow(TypeError);
+  });
+
+  it("replays compact Lichess SAN move lists to a target ply", () => {
+    expect(fenAfterPgnPly("d4 d5 c4 c6 Nc3 Nf6", 3)).toBe("rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2");
   });
 });
 

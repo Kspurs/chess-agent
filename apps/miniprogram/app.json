@@ -1,0 +1,10 @@
+{
+  "pages": ["pages/news/index"],
+  "window": {
+    "navigationBarTitleText": "Chess Agent",
+    "navigationBarBackgroundColor": "#17241e",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f5f3ea",
+    "backgroundTextStyle": "dark"
+  }
+}

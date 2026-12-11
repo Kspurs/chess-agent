@@ -18,6 +18,41 @@ export async function runAgent(message: string, sessionId?: string): Promise<Age
   return await response.json() as AgentRunResponse;
 }
 
+export async function loadEventSnapshot(sessionId: string, after = 0): Promise<readonly PlatformEvent[]> {
+  const response = await fetch(`/v1/sessions/${encodeURIComponent(sessionId)}/events/snapshot?after=${after}`);
+  if (!response.ok) throw new Error(await apiError(response));
+  const body = await response.json() as { events?: unknown };
+  return Array.isArray(body.events) ? body.events as PlatformEvent[] : [];
+}
+
+export async function analyzePosition(fen: string): Promise<Omit<import("@chess-agent/event-protocol").ReviewPositionEvent, "ply">> {
+  const response = await fetch("/v1/analysis/position", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ fen })
+  });
+  if (!response.ok) throw new Error(await apiError(response));
+  return await response.json() as Omit<import("@chess-agent/event-protocol").ReviewPositionEvent, "ply">;
+}
+
+export interface PuzzleMoveResponse {
+  readonly correct: boolean;
+  readonly complete: boolean;
+  readonly fen: string;
+  readonly opponentMove?: string;
+  readonly message: string;
+}
+
+export async function submitPuzzleMove(puzzleId: string, move: string): Promise<PuzzleMoveResponse> {
+  const response = await fetch(`/v1/puzzles/${encodeURIComponent(puzzleId)}/moves`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ move })
+  });
+  if (!response.ok) throw new Error(await apiError(response));
+  return await response.json() as PuzzleMoveResponse;
+}
+
 export async function subscribeEvents(
   sessionId: string,
   onEvent: (event: PlatformEvent) => void,

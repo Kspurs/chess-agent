@@ -15,6 +15,7 @@ state, Stockfish analysis, reviews, puzzles, authorization, and fair play.
 - Grounded completed-game reviews and adaptive puzzle sessions
 - Fastify API with authentication, rate limits, session ownership, SSE and replay
 - React chat/board/review/puzzle UI, interactive Unicode CLI, and Tauri desktop shell
+- Native WeChat Mini Program news homepage with FIDE and Lichess feeds
 - Durable encrypted credentials plus persisted agent sessions and history
 - Strict TypeScript, linting, unit/contract tests, behavior evals, and CI
 
@@ -47,10 +48,25 @@ The default local model is `qwen3:4b` through Ollama. On macOS, install it with
 Configuration and local/deployment instructions are in
 `infrastructure/.env.example`, `infrastructure/README.md`, and `docs/mvp.md`.
 
+LoRA fine-tuning for a chess-focused local model lives in `training/`; see
+`training/README.md` and `docs/model-training.md`.
+
+Local retrieval-augmented generation is available through `rag/corpus`; see
+`docs/rag.md`.
+
+The default agent orchestrator is the in-repo runtime. A LangChain ReAct runtime
+is also available with `AGENT_FRAMEWORK=langchain`.
+
+Repeatable service and agent-quality harnesses are documented in
+`docs/harnesses.md`.
+
+To preview the mobile news homepage, import `apps/miniprogram` into WeChat
+Developer Tools. See the [mini program setup guide](apps/miniprogram/README.md).
+
 ## Repository map
 
 ```text
-apps/       API, web, CLI, and Tauri desktop shell
+apps/       API, web, WeChat mini program, CLI, and Tauri desktop shell
 packages/   chess domain, event protocol, platform adapters, tools, runtime
 services/   Stockfish engine, review pipeline, puzzle training
 prompts/    system policy and workflow skills

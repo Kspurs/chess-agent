@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import type { AgentRunResult } from "@chess-agent/agent-runtime";
+import { parseFen, type Fen } from "@chess-agent/chess-domain";
 import { EVENT_PROTOCOL_VERSION, type PlatformEvent } from "@chess-agent/event-protocol";
 import type { EventId, SessionId, UserId } from "@chess-agent/shared-types";
 import type { LichessOAuthCoordinator } from "./oauth.js";
+import { createNewsReader } from "./news.js";
 
 export interface Authenticator {
   authenticate(authorization: string | undefined): Promise<UserId | undefined>;
@@ -27,6 +29,31 @@ export interface GameSyncService {
   close(): Promise<void>;
 }
 
+export interface PositionAnalysisResult {
+  readonly fen: string;
+  readonly perspective: "white" | "black";
+  readonly score: { readonly type: "centipawn" | "mate"; readonly value: number };
+  readonly bestMove?: string;
+  readonly bestLine: readonly string[];
+  readonly depth: number;
+}
+
+export interface PositionAnalyzer {
+  analyze(fen: Fen): Promise<PositionAnalysisResult>;
+}
+
+export interface PuzzleMoveResult {
+  readonly correct: boolean;
+  readonly complete: boolean;
+  readonly fen: string;
+  readonly opponentMove?: string;
+  readonly message: string;
+}
+
+export interface PuzzleMoveService {
+  submitMove(userId: UserId, puzzleId: string, move: string): Promise<PuzzleMoveResult>;
+}
+
 export interface ApiOptions {
   readonly authenticate: Authenticator;
   readonly agent: AgentRunner;
@@ -36,6 +63,8 @@ export interface ApiOptions {
   readonly lichessOAuth?: LichessOAuthCoordinator;
   readonly onInternalError?: (error: unknown) => void;
   readonly gameSync?: GameSyncService;
+  readonly positionAnalyzer?: PositionAnalyzer;
+  readonly puzzleMoves?: PuzzleMoveService;
   readonly localSessionToken?: string;
   readonly connectionStatus?: (userId: UserId) => Promise<{ readonly lichessConnected: boolean; readonly username?: string }>;
   readonly log?: (message: string) => void;
@@ -47,6 +76,7 @@ export function createApi(options: ApiOptions): FastifyInstance {
   const owners = new Map<SessionId, UserId>();
   const limiter = new UserRateLimiter(options.rateLimitPerMinute ?? 30, options.now);
   const startedAt = new Map<string, number>();
+  const readNews = createNewsReader();
 
   app.addHook("onRequest", async (request) => {
     startedAt.set(request.id, Date.now());
@@ -68,6 +98,11 @@ export function createApi(options: ApiOptions): FastifyInstance {
 
   app.get("/health", async () => ({ status: "ok" }));
 
+  app.get("/v1/news", async (_request, reply) => {
+    const news = await readNews();
+    return reply.code(news.items.length ? 200 : 503).send(news);
+  });
+
   app.post("/v1/local/session", async (_request, reply) => {
     if (options.localSessionToken === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Local login is not configured");
     reply.header("set-cookie", `chess_agent_session=${encodeURIComponent(options.localSessionToken)}; HttpOnly; SameSite=Strict; Path=/`);
@@ -77,6 +112,36 @@ export function createApi(options: ApiOptions): FastifyInstance {
   app.get("/v1/connection", async (request) => {
     const userId = await requireUser(request, options.authenticate);
     return options.connectionStatus?.(userId) ?? { lichessConnected: false };
+  });
+
+  app.post("/v1/analysis/position", async (request) => {
+    await requireUser(request, options.authenticate);
+    if (options.positionAnalyzer === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Stockfish analysis is not configured");
+    const body = requireRecord(request.body);
+    let fen: Fen;
+    try {
+      fen = parseFen(body.fen);
+    } catch {
+      throw new ApiHttpError(400, "BAD_REQUEST", "fen is invalid");
+    }
+    return options.positionAnalyzer.analyze(fen);
+  });
+
+  app.post<{ Params: { puzzleId: string } }>("/v1/puzzles/:puzzleId/moves", async (request) => {
+    const userId = await requireUser(request, options.authenticate);
+    if (options.puzzleMoves === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Puzzle play is not configured");
+    const puzzleId = requireString(request.params.puzzleId, "puzzleId", 1, 128);
+    const body = requireRecord(request.body);
+    const move = requireString(body.move, "move", 4, 5);
+    try {
+      return await options.puzzleMoves.submitMove(userId, puzzleId, move);
+    } catch (error) {
+      if (error instanceof Error && error.name === "PuzzleServiceError" && "code" in error) {
+        const status = error.code === "NOT_FOUND" ? 404 : error.code === "COMPLETED" ? 409 : 400;
+        throw new ApiHttpError(status, String(error.code), error.message);
+      }
+      throw error;
+    }
   });
 
   app.get("/v1/oauth/lichess/start", async (request) => {
@@ -321,14 +386,14 @@ function publishToolEvents(events: SessionEventStore, sessionId: SessionId, user
             events.publish(sessionId, "review.completed", {
               reviewId: reviewRecord.id as never,
               gameId: reviewRecord.gameId as never,
-              criticalMoments: reviewRecord.criticalMoments as never
+              criticalMoments: reviewRecord.criticalMoments as never,
+              ...(Array.isArray(reviewRecord.positions) ? { positions: reviewRecord.positions as never } : {})
             });
           }
         }
       }
-      const game = (value as Record<string, unknown>).game;
-      if (typeof game !== "object" || game === null) continue;
-      const record = game as Record<string, unknown>;
+      const record = firstGameRecord(value);
+      if (record === undefined) continue;
       if (typeof record.id !== "string" || typeof record.currentFen !== "string") continue;
       const moves = Array.isArray(record.moves) ? record.moves : [];
       const lastMove = moves.length > 0 && typeof moves.at(-1) === "object" && moves.at(-1) !== null
@@ -352,19 +417,49 @@ function publishToolEvents(events: SessionEventStore, sessionId: SessionId, user
   }
 }
 
+function firstGameRecord(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.game === "object" && record.game !== null) return record.game as Record<string, unknown>;
+  if (!Array.isArray(record.items)) return undefined;
+  for (const item of record.items) {
+    if (typeof item !== "object" || item === null) continue;
+    const game = (item as Record<string, unknown>).game;
+    if (typeof game === "object" && game !== null) return game as Record<string, unknown>;
+  }
+  return undefined;
+}
+
 function activeGameReferences(result: AgentRunResult): string[] {
   const ids = new Set<string>();
   for (const message of result.messages) {
     if (message.role !== "tool") continue;
     try {
-      const parsed = JSON.parse(message.content) as { ok?: boolean; value?: { game?: Record<string, unknown> } };
-      const game = parsed.ok ? parsed.value?.game : undefined;
-      if (typeof game?.id === "string" && (game.status === "started" || game.status === "created")) ids.add(game.id);
+      const parsed = JSON.parse(message.content) as { ok?: boolean; value?: unknown };
+      if (!parsed.ok) continue;
+      for (const game of gameRecords(parsed.value)) {
+        if (typeof game.id === "string" && (game.status === "started" || game.status === "created")) ids.add(game.id);
+      }
     } catch {
       // Ignore malformed internal tool messages.
     }
   }
   return [...ids];
+}
+
+function gameRecords(value: unknown): Record<string, unknown>[] {
+  if (typeof value !== "object" || value === null) return [];
+  const record = value as Record<string, unknown>;
+  const games: Record<string, unknown>[] = [];
+  if (typeof record.game === "object" && record.game !== null) games.push(record.game as Record<string, unknown>);
+  if (Array.isArray(record.items)) {
+    for (const item of record.items) {
+      if (typeof item !== "object" || item === null) continue;
+      const game = (item as Record<string, unknown>).game;
+      if (typeof game === "object" && game !== null) games.push(game as Record<string, unknown>);
+    }
+  }
+  return games;
 }
 
 function startedReviewReferences(result: AgentRunResult): string[] {
