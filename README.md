@@ -45,7 +45,10 @@ The default local model is `qwen3:4b` through Ollama. On macOS, install it with
 `OPENAI_API_KEY` only when intentionally using the hosted fallback.
 
 Configuration and local/deployment instructions are in
-`infrastructure/.env.example`, `infrastructure/README.md`, and `docs/mvp.md`.
+`infrastructure/.env.example`, [ECS deployment and monitoring](infrastructure/README.md), and `docs/mvp.md`.
+The cloud Compose stack runs the API with Stockfish, PostgreSQL, Redis, Caddy
+and an independent service monitor. Open `/status` with the monitoring token.
+Automation can read the same samples at `GET /v1/system/status`.
 
 LoRA fine-tuning for a chess-focused local model lives in `training/`; see
 `training/README.md` and `docs/model-training.md`.

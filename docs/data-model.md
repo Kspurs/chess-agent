@@ -1,8 +1,20 @@
 # Data model
 
-The product API uses a local JSON file plus in-memory state. Pending review
-records include the owner, game ID and job progress for restart recovery.
-The following tables describe the proposed production schema. The separate
+In Compose the product API uses PostgreSQL. Native development defaults to
+the JSON file. The first PostgreSQL startup takes an advisory transaction lock,
+creates `chess_schema` and `chess_state`, imports the existing file and records
+schema version 1 in the same transaction. Subsequent starts skip the import.
+
+`chess_state` is keyed by `(bucket, id)` with a JSONB payload and timestamp.
+Each credential, profile, conversation, engine cache entry, review and review
+job has a separate row. Session events retain the latest 1,000 per session.
+Puzzle progress and the last 10,000 audit records each use one aggregate row.
+Pending review records include the owner, game ID and job progress for restart
+recovery. Redis holds a 60-second sliding limit per hashed user ID.
+
+## Proposed normalized schema
+
+The following tables describe a possible future schema. The separate
 Lichess MCP service already has its own PostgreSQL migrations.
 
 | Aggregate | Important fields | Retention/relationship |

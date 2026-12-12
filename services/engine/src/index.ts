@@ -31,6 +31,8 @@ export interface EngineAnalysis {
 export interface AnalysisWorker {
   analyze(request: AnalysisRequest): Promise<EngineAnalysis>;
   dispose?(): Promise<void>;
+  isAlive?(): boolean;
+  ping?(): Promise<boolean>;
 }
 
 export interface EngineService {
@@ -49,9 +51,18 @@ export class StockfishAnalysisService implements EngineService {
   readonly #available: AnalysisWorker[];
   readonly #waiting: Array<(worker: AnalysisWorker) => void> = [];
 
-  constructor(workers: readonly AnalysisWorker[], private readonly persistentCache?: EngineAnalysisCache) {
+  constructor(private readonly workers: readonly AnalysisWorker[], private readonly persistentCache?: EngineAnalysisCache) {
     if (workers.length === 0) throw new RangeError("At least one analysis worker is required");
     this.#available = [...workers];
+  }
+
+  async checkHealth(): Promise<boolean> {
+    // Never interleave a UCI readiness check with an analysis on the same stream.
+    const worker = this.#available.pop();
+    if (!worker) return this.workers.some((item) => item.isAlive?.() === true);
+    try { return await worker.ping?.() ?? false; }
+    catch { return false; }
+    finally { this.#release(worker); }
   }
 
   async submit(input: AnalysisRequest): Promise<{ readonly jobId: JobId }> {
@@ -70,7 +81,7 @@ export class StockfishAnalysisService implements EngineService {
 
   async #run(jobId: JobId, request: AnalysisRequest): Promise<void> {
     const key = cacheKey(request);
-    const cached = this.#cache.get(key) ?? await this.persistentCache?.getAnalysis(key);
+    const cached = this.#cache.get(key) ?? await this.persistentCache?.getAnalysis(key).catch(() => undefined);
     if (cached !== undefined) {
       this.#jobs.set(jobId, { id: jobId, status: "succeeded", progress: 100, result: cached });
       return;
@@ -170,7 +181,18 @@ export class UciProcessWorker implements AnalysisWorker {
     return parseUciAnalysis(request, lines);
   }
 
+  isAlive(): boolean {
+    return this.#process.exitCode === null && this.#process.signalCode === null && this.#process.stdin.writable;
+  }
+
+  async ping(): Promise<boolean> {
+    if (!this.isAlive()) return false;
+    this.#send("isready");
+    return (await this.#lines.next(1500)) === "readyok";
+  }
+
   async dispose(): Promise<void> {
+    if (!this.isAlive()) return;
     this.#send("quit");
     await new Promise<void>((resolve) => {
       if (this.#process.exitCode !== null) resolve();

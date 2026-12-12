@@ -32,13 +32,15 @@ Lichess data tools and account linking with its own OAuth and PostgreSQL setup.
 
 ## Storage and deployment
 
-Run a single product API replica with a persistent volume. The local JSON store
+Run a single product API replica. Compose uses PostgreSQL and the native
+development default uses a local JSON file. The selected store
 holds encrypted provider credentials, conversations, training progress, session
 events, analysis results and reviews. Active game watchers, challenge leases,
 session ownership and OAuth attempts are process-local. On startup, the API
 reloads pending reviews with a game ID and rechecks the game against Lichess.
 The persistent Stockfish cache supplies results for previously analyzed positions.
 
-PostgreSQL and Redis in the development Compose file are migration targets for
-the product API. See [data model](data-model.md) and
+Redis enforces the per-user coaching request limit in both Compose stacks.
+The cloud monitor samples dependencies on its own timer and serves the latest
+results through Caddy even during API outages. See [data model](data-model.md) and
 [deployment guidance](../infrastructure/README.md).

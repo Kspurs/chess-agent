@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { stdin } from "node:process";
 import { EncryptedLichessCredentialStore } from "@chess-agent/platform-adapter";
 import type { UserId } from "@chess-agent/shared-types";
+import { PostgresStore } from "./postgres-store.js";
 import { FileStateStore } from "./file-store.js";
 
 const userId = required("APP_USER_ID") as UserId;
@@ -22,9 +23,13 @@ if (!response.ok) throw new Error(`Lichess rejected the token (${response.status
 const account = await response.json() as { username?: unknown };
 if (typeof account.username !== "string") throw new Error("Lichess returned an invalid account profile");
 
-const state = new FileStateStore(resolve(process.env.DATA_DIR ?? "./data", "state.json"));
-const credentials = new EncryptedLichessCredentialStore(state, key);
-await credentials.set(userId, { username: account.username, accessToken });
+const file = new FileStateStore(resolve(process.env.DATA_DIR ?? "./data", "state.json"));
+const database = process.env.STATE_BACKEND === "postgres" ? new PostgresStore(required("POSTGRES_URL")) : undefined;
+try {
+  await database?.initialize(file);
+  const credentials = new EncryptedLichessCredentialStore(database ?? file, key);
+  await credentials.set(userId, { username: account.username, accessToken });
+} finally { await database?.close(); }
 process.stdout.write(`Connected Lichess account: ${account.username}\n`);
 
 function required(name: string): string {

@@ -21,6 +21,9 @@ import {
   type GameSyncService
 } from "./index.js";
 import { LichessOAuthCoordinator } from "./oauth.js";
+import { modelReady, wechatReachable } from "./monitor/probes.js";
+import { PostgresStore } from "./postgres-store.js";
+import { redisClient, redisLimiter } from "./redis.js";
 import { FileStateStore } from "./file-store.js";
 import { ChessCoach } from "./coach.js";
 import { BrowserSessions } from "./browser-session.js";
@@ -45,6 +48,8 @@ export interface ServerConfig {
   readonly wechat?: { readonly appId: string; readonly appSecret: string };
   readonly stockfishPath: string;
   readonly dataDirectory: string;
+  readonly postgresUrl?: string;
+  readonly redisUrl?: string;
   readonly puzzleDataPath?: string;
   readonly puzzleSource: "local" | "lichess-api";
   readonly ragEnabled: boolean;
@@ -59,6 +64,9 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const port = Number.parseInt(env.PORT ?? "3000", 10);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PORT is invalid");
   const modelProvider = readModelProvider(env);
+  if (env.STATE_BACKEND && !["file", "postgres"].includes(env.STATE_BACKEND)) {
+    throw new Error("STATE_BACKEND must be file or postgres");
+  }
   const agentFramework = readAgentFramework(env);
   const modelApiKey = env.MODEL_API_KEY;
   const openAiApiKey = env.OPENAI_API_KEY;
@@ -88,6 +96,8 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     credentialEncryptionKey: key,
     ...(wechat === undefined ? {} : { wechat }),
     stockfishPath: required(env, "STOCKFISH_PATH"),
+    ...(env.STATE_BACKEND === "postgres" ? { postgresUrl: required(env, "POSTGRES_URL") } : {}),
+    ...(env.REDIS_RATE_LIMIT_ENABLED === "true" ? { redisUrl: required(env, "REDIS_URL") } : {}),
     dataDirectory: resolve(env.DATA_DIR ?? "./data"),
     ...(env.PUZZLE_DATA_PATH === undefined ? {} : { puzzleDataPath: resolve(env.PUZZLE_DATA_PATH) }),
     puzzleSource: readPuzzleSource(env),
@@ -99,7 +109,11 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
 }
 
 export async function createConfiguredApi(config: ServerConfig) {
-  const state = new FileStateStore(resolve(config.dataDirectory, "state.json"));
+  const legacy = new FileStateStore(resolve(config.dataDirectory, "state.json"));
+  const database = config.postgresUrl ? new PostgresStore(config.postgresUrl) : undefined;
+  await database?.initialize(legacy);
+  const state = database ?? legacy;
+  const redis = config.redisUrl ? redisClient(config.redisUrl) : undefined;
   const credentials = new EncryptedLichessCredentialStore(state, config.credentialEncryptionKey);
   const worker = await UciProcessWorker.create({ binary: config.stockfishPath, threads: 1, hashMb: 128 });
   const engine = new StockfishAnalysisService([worker], state);
@@ -148,8 +162,9 @@ export async function createConfiguredApi(config: ServerConfig) {
     return reviews;
   };
   for (const pending of await state.pendingReviewJobs()) reviewsFor(pending.owner).restoreJob(pending);
-  return createApi({
+  const app = createApi({
     authenticate: authenticator,
+    ...(redis ? { takeCoachRequest: redisLimiter(redis) } : {}),
     browserSessions,
     ...(miniProgramSessions === undefined ? {} : { miniProgramSessions }),
     chessComLinks: new ChessComLinks(state),
@@ -199,8 +214,27 @@ export async function createConfiguredApi(config: ServerConfig) {
       return credential === undefined ? { lichessConnected: false } : { lichessConnected: true, username: credential.username };
     },
     log: (message) => console.log(`${new Date().toISOString()} ${message}`),
-    onInternalError: (error) => console.error("API request failed", error)
+    onInternalError: (error) => console.error("API request failed", error instanceof Error ? error.name : "unknown")
   });
+  app.get("/internal/stockfish", async (_request, reply) => {
+    const ready = await engine.checkHealth();
+    return reply.code(ready ? 200 : 503).send({ ready });
+  });
+  app.get("/internal/model", async (_request, reply) => {
+    const ready = await modelReady(config).catch(() => false);
+    return reply.code(ready ? 200 : 503).send({ ready });
+  });
+  app.get("/internal/wechat", async (_request, reply) => {
+    if (!config.wechat) return reply.code(204).send();
+    const ready = await wechatReachable();
+    return reply.code(ready ? 200 : 503).send({ ready });
+  });
+  app.addHook("onClose", async () => {
+    redis?.disconnect();
+    await database?.close();
+    await worker.dispose();
+  });
+  return app;
 }
 
 class LichessGameSyncService implements GameSyncService {

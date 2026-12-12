@@ -1,18 +1,64 @@
+name: ${COMPOSE_PROJECT_NAME:-infrastructure}
+
+x-database: &database
+  POSTGRES_URL: postgresql://chess:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/chess
+  REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
+
+x-backend: &backend
+  image: ${CHESS_API_IMAGE:-chess-agent-api:local}
+  restart: unless-stopped
+  init: true
+
 services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chess
+      POSTGRES_USER: chess
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chess -d chess"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command: ["sh", "-ec", 'exec redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy noeviction --requirepass "$$REDISCLI_AUTH"']
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
   api:
+    <<: *backend
+    pull_policy: never
     build:
       context: ..
       dockerfile: infrastructure/Dockerfile.api
-    env_file: .env.cloud
+    env_file: ${CHESS_ENV_FILE:-.env.cloud}
     environment:
+      <<: *database
       HOST: 0.0.0.0
       PORT: "3000"
+      STATE_BACKEND: postgres
+      REDIS_RATE_LIMIT_ENABLED: "true"
       DATA_DIR: /app/data
       STOCKFISH_PATH: /usr/games/stockfish
       LOCAL_SESSION_ENABLED: "false"
-    volumes:
-      - api-data:/app/data
-    restart: unless-stopped
+      MONITOR_TOKEN: ""
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [api-data:/app/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]
       interval: 15s
@@ -20,10 +66,30 @@ services:
       retries: 4
       start_period: 20s
 
+  monitor:
+    <<: *backend
+    pull_policy: never
+    command: ["node", "apps/api/dist/monitor/main.js"]
+    environment:
+      <<: *database
+      MONITOR_TOKEN: ${MONITOR_TOKEN:?Set MONITOR_TOKEN}
+      MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-30}
+      API_ORIGIN: http://api:3000
+      GATEWAY_ORIGIN: http://https:9081
+      HISTORY_DIR: /app/monitor-data
+    volumes: [monitor-data:/app/monitor-data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+
   https:
     image: caddy:2-alpine
     environment:
       API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN to the public API hostname}
+      NO_PROXY: api,monitor,localhost,127.0.0.1
+      no_proxy: api,monitor,localhost,127.0.0.1
     ports:
       - "80:80"
       - "443:443"
@@ -31,11 +97,17 @@ services:
       - ./Caddyfile.api:/etc/caddy/Caddyfile:ro
       - tls-data:/data
       - tls-config:/config
-    depends_on:
-      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:9081/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
     restart: unless-stopped
 
 volumes:
   api-data:
+  postgres-data:
+  redis-data:
+  monitor-data:
   tls-data:
   tls-config:

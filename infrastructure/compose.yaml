@@ -4,6 +4,11 @@ services:
       context: ..
       dockerfile: infrastructure/Dockerfile.api
     env_file: .env
+    environment:
+      STATE_BACKEND: postgres
+      REDIS_RATE_LIMIT_ENABLED: "true"
+      POSTGRES_URL: postgresql://chess:chess@postgres:5432/chess
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

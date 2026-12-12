@@ -11,6 +11,10 @@ export default tseslint.config(
     languageOptions: { globals: globals.node }
   },
   {
+    files: ["apps/api/public/**/*.js"],
+    languageOptions: { globals: globals.browser }
+  },
+  {
     files: ["apps/miniprogram/**/*.js"],
     languageOptions: {
       sourceType: "commonjs",

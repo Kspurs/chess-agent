@@ -1,5 +1,8 @@
 {$API_DOMAIN} {
 	route {
+		@monitor path /status /status/* /v1/system/status
+		reverse_proxy @monitor monitor:3100
+
 		@webOnly path /v1/session /v1/local/session /v1/oauth/lichess/start /v1/oauth/lichess/callback
 		respond @webOnly 404
 
@@ -8,4 +11,8 @@
 
 		respond 404
 	}
+}
+
+:9081 {
+	respond /health "ok" 200
 }

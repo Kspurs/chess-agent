@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>服务监控 · Chess Agent</title>
+  <link rel="stylesheet" href="/status/app.css">
+  <script defer src="/status/app.js"></script>
+</head>
+<body>
+  <header><div class="wrap nav">
+    <strong><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 25c0-7 10-7 10-14l-5 5-5-3 6-8V2l8 3c6 3 7 12 6 20zm-2 2h24v3H4z"/><circle cx="15" cy="8" r="1.5"/></svg>Chess Agent</strong>
+    <span>系统监控</span><button id="logout" hidden>退出</button>
+  </div></header>
+  <main class="wrap">
+    <form id="login">
+      <p class="eyebrow">CHESS AGENT &nbsp; / &nbsp; OPS</p>
+      <h1>查看服务状态</h1>
+      <p>请输入服务器配置的监控令牌。关闭页面后需要重新输入。</p>
+      <label for="token">监控令牌</label>
+      <input type="password" id="token" autocomplete="off" required>
+      <button class="primary">进入监控面板</button>
+    </form>
+    <p id="warning" hidden role="alert"></p>
+    <section id="panel" hidden>
+      <div class="heading">
+        <div><h1>服务概览</h1><p id="time"></p></div>
+        <button id="refresh">↻ &nbsp; 刷新</button>
+      </div>
+      <div class="summary" role="status">
+        <div><span>监控总数</span><b id="total"></b></div>
+        <div class="up"><span>可用</span><b id="up"></b></div>
+        <div class="down"><span>不可用</span><b id="down"></b></div>
+        <div><span>待确认 / 未配置</span><b id="other"></b></div>
+      </div>
+      <div class="table">
+        <div class="toolbar">
+          <h2>服务明细</h2>
+          <select id="filter" aria-label="按状态筛选">
+            <option value="all">全部状态</option><option value="down">不可用</option>
+            <option value="up">可用</option><option value="unknown">待确认</option>
+            <option value="unconfigured">未配置</option>
+          </select>
+        </div>
+        <div class="row columns"><span>服务 / 检查方式</span><span>当前状态</span><span>响应时间</span><span id="history"></span><span>可用率</span><span>最后检查</span></div>
+        <div id="rows"></div>
+      </div>
+      <footer>每格代表一次检查，最新结果在右侧。可用率仅统计明确可用或不可用的样本。时间按本地时区显示。</footer>
+    </section>
+  </main>
+  <template id="row">
+    <div class="row">
+      <div><strong></strong><small></small></div>
+      <div><span class="badge"></span></div>
+      <span class="duration"></span><div class="bars"></div>
+      <span class="percent"></span><time></time>
+    </div>
+  </template>
+</body>
+</html>

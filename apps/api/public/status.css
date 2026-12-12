@@ -1,0 +1,71 @@
+* { box-sizing: border-box; }
+:root { color: #172c38; background: #f4f7f9; font: 15px/1.5 system-ui, "PingFang SC", sans-serif; font-variant-numeric: tabular-nums; }
+body,h1,h2,p { margin: 0; }
+.wrap { width: min(1110px,92%); margin: auto; }
+header { background: #142d39; color: white; }
+.nav,.nav strong,.heading,.toolbar { display: flex; align-items: center; }
+.nav { height: 66px; gap: 20px; }
+.nav strong { font-size: 19px; gap: 10px; }
+svg { width: 30px; fill: #79e7c3; }
+circle { fill: #142d39; }
+.nav span { color: #c2d2d8; padding-left: 20px; border-left: 1px solid #53727f; }
+#logout { margin-left:auto; color: white; border-color: #57707a; background: transparent; }
+input,button,select { font: inherit; border: 1px solid #cbd8dc; border-radius: 8px; background: white; color: inherit; padding: 8px 15px; }
+button,select { cursor: pointer; font-size: 14px; font-weight: 550; }
+button:hover { background: #eef4f5; }
+button:disabled { opacity: .5; }
+input:focus,button:focus-visible,select:focus-visible { outline: 3px solid #52c7a6; }
+form,.summary,.table { background: white; border: 1px solid #dae4e9; border-radius: 14px; box-shadow: 0 3px 6px #1d344004; }
+form { width: min(440px,100%); margin: 11vh auto 0; padding: clamp(24px,5vw,40px); }
+.eyebrow { color: #087961; letter-spacing: 2px; font: bold 12px monospace; margin-bottom: 14px; }
+h1 { font-size: 28px; letter-spacing: -.5px; }
+h2 { font-size: 18px; }
+p,footer,small,time,.columns { color: #5c7280; font-size: 14px; }
+h1+p { margin-top: 6px; }
+label { display: block; margin: 26px 0 6px; font-weight: 600; }
+input,.primary { width: 100%; padding: 12px; }
+.primary { margin-top: 20px; background: #067860; border-color: transparent; color: white; }
+.primary:hover { background: #075d4d; }
+#warning { padding: 14px; background: #fff1dc; border: 1px solid #ebca93; color: #814407; margin: 20px auto 0; border-radius: 8px; text-align: center; }
+.heading,.toolbar { justify-content: space-between; }
+.heading { margin: 32px 0 24px; }
+.summary { display: grid; grid-template-columns: repeat(4,1fr); margin-bottom: 24px; padding: 20px 0; }
+.summary div { padding-left: 12%; color: #536b77; font-size: 14px; }
+.summary div+div { border-left: 1px solid #e1e9ed; }
+.summary b { display: block; font-size: 30px; color: var(--ink,#193748); margin-top: 3px; }
+.up { --bar: #18af87; --ink: #027559; --tint: #e2f7ef; }
+.down { --bar: #e9625b; --ink: #b3312b; --tint: #ffedeb; }
+.unknown { --bar: #e7a837; --ink: #8d5809; --tint: #fff4d9; }
+.unconfigured { --bar: #a3b4be; --ink: #496271; --tint: #edf2f5; }
+.toolbar { padding: 18px 24px; }
+.row { display: grid; align-items: center; grid-template-columns: 1.65fr 1fr 1fr 2.4fr .8fr .8fr; gap: 18px; padding: 15px 24px; border-top: 1px solid #e7edf1; }
+.columns { font-size: 13px; background: #f8fafb; padding-block: 10px; }
+small { display: block; font-size: 12px; margin-top: 3px; }
+.badge { padding: 4px 10px; border-radius: 30px; font-weight: 600; color: var(--ink); background: var(--tint); font-size: 13px; }
+.badge::before { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--bar); border-radius: 50%; margin-right: 6px; vertical-align: 2px; }
+.bars { display: flex; gap: 2px; height: 24px; }
+i { flex: 1; border-radius: 2px; background: var(--bar,#e5ebef); }
+footer,#rows:empty::after { display: block; padding: 18px 0 36px; font-size: 13px; }
+#rows:empty::after { content: "没有符合筛选条件的服务"; text-align: center; }
+@media(max-width: 850px) {
+  .row { grid-template-columns: 1.6fr 1fr 1fr; gap: 10px; padding: 16px; }
+  .columns { display: none; }
+  .bars { grid-column: 1/-1; grid-row: 3; height: 16px; }
+  .row div:nth-child(2) { grid-row: 1; grid-column: 2/-1; justify-self: end; }
+  .duration::before { content: "响应 "; }
+  .percent::before { content: "可用率 "; }
+  .duration,.percent,time { font-size: 12px; white-space: nowrap; }
+  time { justify-self: end; }
+  .toolbar { padding: 16px; }
+}
+@media(max-width: 540px) {
+  .summary { grid-template-columns: 1fr 1fr; row-gap: 14px; padding: 14px 0; }
+  .summary div:nth-child(3) { border: none; }
+  .summary b { font-size: 23px; }
+  .heading { margin: 24px 0 16px; gap: 10px; }
+  h1 { font-size: 24px; }
+  #time { font-size: 12px; }
+  #refresh { white-space: nowrap; padding: 7px 10px; }
+  .nav { gap: 12px; }
+  .nav span { padding-left: 12px; }
+}

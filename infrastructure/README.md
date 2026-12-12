@@ -1,80 +1,130 @@
-# Infrastructure
+# Chess Agent deployment
 
-## Local services
+## ECS host
 
-`docker compose up --build` starts the API, web proxy, PostgreSQL, and Redis. The
-vertical slice persists encrypted credentials, agent sessions, and history in the
-mounted API data volume. PostgreSQL and Redis establish the production migration
-boundary without changing domain interfaces.
+Use one Linux VM with Docker Engine, Compose v2 with `up --wait`, curl,
+OpenSSL, Bash and flock. Point a DNS hostname at the VM and allow inbound
+TCP 80 and 443. Restrict SSH to trusted operators. The cloud stack publishes
+only Caddy. Keep PostgreSQL, Redis, API, the monitor and model endpoints
+private. Caddy manages the HTTPS certificate and proxies the mini program
+API, mini program OAuth callback and monitoring routes. Deploy the Web client
+and its browser OAuth entry points separately.
 
-Required secrets are documented in `.env.example`. Never commit populated `.env`
-files. Stockfish runs in the API image with one thread, bounded hash, request depth
-limits, and a bounded worker pool.
-
-The API uses Ollama at `MODEL_BASE_URL` by default. A host-native API normally uses
-`http://127.0.0.1:11434`; the Docker API uses `http://host.docker.internal:11434`.
-The selected model must support native tool calling. `qwen3:4b` is the lightweight
-default for 8 GB Apple Silicon systems.
-
-## Cloud HTTPS API for WeChat
-
-Use one Linux VM with Docker Compose, a DNS hostname that points to the VM, and
-inbound TCP ports 80 and 443. The API container stays on the internal network;
-Caddy obtains the HTTPS certificate and proxies requests. This target serves the
-mini program API and mini program OAuth callback. The Web app needs its own
-deployment and Web OAuth entry points.
-
-From the repository root, create `infrastructure/.env.cloud` from
-`infrastructure/.env.example` on the VM. Set `API_DOMAIN` to the hostname
-without a scheme or path. Generate independent random values for `APP_TOKEN`
-(`openssl rand -hex 32`) and `CREDENTIAL_ENCRYPTION_KEY_BASE64`
-(`openssl rand -base64 32`). Keep the encryption key stable and back it up with
-the API data because it is needed to recover accounts and sessions.
-
-Set `LICHESS_REDIRECT_URI` to `https://<API_DOMAIN>/v1/oauth/lichess/callback`;
-the API derives the mini program callback
-`https://<API_DOMAIN>/v1/oauth/lichess/miniprogram` from it. Use a project-specific
-`LICHESS_CLIENT_ID`. Set `WECHAT_APP_ID` and `WECHAT_APP_SECRET` on the VM when
-testing login. The public news and opening APIs work without those WeChat values.
-For coaching, set `MODEL_BASE_URL` to a model reachable from the container or
-configure your hosted provider. `host.docker.internal` from the local template
-assumes a desktop Docker host and is not a cloud model endpoint.
+From the repository root **on the VM**, run the following for a fresh install.
+Replace the example hostname with the actual API hostname.
 
 ```sh
-docker compose --env-file infrastructure/.env.cloud -f infrastructure/compose.cloud.yaml config --quiet
-docker compose --env-file infrastructure/.env.cloud -f infrastructure/compose.cloud.yaml up -d --build
-curl --fail --show-error https://<API_DOMAIN>/health
-curl --fail --show-error https://<API_DOMAIN>/v1/openings
-curl --fail --show-error https://<API_DOMAIN>/v1/news
+API_DOMAIN=chess.example.com ./infrastructure/deploy-ecs.sh --prepare
+# Back up infrastructure/.env.cloud securely, then add provider settings.
+./infrastructure/deploy-ecs.sh
 ```
 
-On the development machine, replace the example hostname in
-`API_DOMAIN=chess.example.com pnpm build:miniprogram` with the deployed hostname.
-Import the resulting directory into WeChat Developer Tools and register the
-same HTTPS origin as a request domain for device use. Keep this deployment to one API replica. The API uses a local JSON
-store on a named volume and holds active sessions and jobs in memory. Keep the
-volume on upgrades and schedule backups.
+The first command prepares a mode-600 file with random independent app,
+database, Redis, encryption and monitor secrets. The second builds the API
+image, starts all five containers, waits for health checks and verifies the
+public HTTPS routes. Run the second command again after updating the checkout.
+Use the same Compose project name on upgrades. The default is
+`infrastructure`. Keep local and cloud installations on separate hosts or
+use distinct project names and volumes.
 
-On startup, the API resumes queued and running reviews with saved game IDs
-using the existing engine cache. Older interrupted jobs without a game ID
-require a new review. The mini program receives `AGENT_TIMEOUT_MS` at sign-in
-and reserves 30 extra seconds for API processing and network transit. After
-changing the budget, refresh the WeChat session. The local Web proxy waits
-360 seconds. Increase its read timeout when using longer model budgets.
+For an existing deployment, **restore the original .env.cloud and volumes**
+before running the script. The script adds missing database and monitoring
+secrets to an older API-only configuration. Use unquoted `KEY=value` entries.
+For manually supplied `POSTGRES_PASSWORD`, `REDIS_PASSWORD` and `MONITOR_TOKEN`
+use independent `openssl rand -hex 32` values. Back up the updated file.
+Keep `CREDENTIAL_ENCRYPTION_KEY_BASE64` stable to recover linked accounts and
+sessions. Changing the password in the file alone does not rotate an existing
+PostgreSQL role. Never commit or publish populated environment files.
 
-## Planned production units
+### Providers
 
-- Web static assets behind a TLS CDN/reverse proxy
-- Stateless API replicas
-- Review/Stockfish workers with CPU and memory limits
-- PostgreSQL with point-in-time recovery and encrypted backups
-- Redis for sessions, queues, rate limits, and event fan-out
+- Set `WECHAT_APP_ID` and `WECHAT_APP_SECRET` for WeChat login. Build with
+  `API_DOMAIN=chess.example.com pnpm build:miniprogram` on the development
+  machine and register the HTTPS origin as a request domain.
+- Set a project-specific `LICHESS_CLIENT_ID`. The API derives
+  `https://<domain>/v1/oauth/lichess/miniprogram` from
+  `LICHESS_REDIRECT_URI=https://<domain>/v1/oauth/lichess/callback`.
+- Coaching needs a reachable model. The template points at Ollama on
+  `host.docker.internal:11434` with `qwen3:4b`. Allow access from the
+  container network only or [configure another provider](../docs/model-providers.md).
+  Refresh WeChat sessions after changing `AGENT_TIMEOUT_MS`.
 
-Health checks cover process liveness, database/Redis connectivity, queue age, and
-engine readiness. Metrics include request/error latency, tool denials, model usage,
-Lichess 429s, engine queue depth, analysis duration, and agent step-limit failures.
-Trace IDs connect API requests, tool audits, and background jobs without recording
-private reasoning or credentials.
+## Service status
 
-Deploy migrations before application rollout, use rolling health-gated releases,
-and retain the previous image for rollback. Restore backups in a scheduled drill.
+Open **https://<domain>/status** and enter `MONITOR_TOKEN` from the server
+configuration. The browser keeps it in memory for this page only.
+`GET /v1/system/status` requires the same token in the `Authorization: Bearer`
+header. Missing or invalid credentials return 401. The app login token
+cannot grant monitor access. Use HTTPS and keep tokens out of query strings.
+
+```sh
+# On the VM, supply the saved token through stdin so it stays out of curl arguments.
+sed -n 's/^MONITOR_TOKEN=/Authorization: Bearer /p' infrastructure/.env.cloud |
+  curl -fsS -H @- https://chess.example.com/v1/system/status
+```
+
+The endpoint returns a cached snapshot with `checkedAt`, `intervalSeconds`,
+`stale`, `historyWritable` and `services`. Each service includes `state`,
+`latencyMs`, `checkedAt`, `availabilityPercent` and up to 60 samples. The
+monitor samples every 30 seconds by default. Set `MONITOR_INTERVAL_SECONDS`
+between 5 and 3600. Availability uses only observed up/down results. An
+unconfigured or unreachable upstream check can be marked `unconfigured` or
+`unknown`. Missing time during a monitor outage is excluded. For health
+automation, inspect `stale` and each state. HTTP 200 means the monitor
+returned data, including any failures.
+
+| Check | Scope |
+| --- | --- |
+| Caddy | Internal listener on 9081. Use an external probe for public DNS, TLS and VM outages. |
+| Chess API | Fastify process at `/health` |
+| PostgreSQL | Schema version and access to the state table |
+| Redis | Authenticated PING |
+| Stockfish | UCI readiness when idle, process liveness when busy |
+| Coach | Configured model in the Ollama or OpenAI-compatible catalog, without inference |
+| Lichess | Reachability of a public user status endpoint |
+| WeChat | TLS handshake to the login gateway when configured, without a user login |
+
+Only internal clients can call `/internal/*`. The monitor runs separately
+and persists samples in `monitor-data`. When the API stops, independent
+probes continue and API-dependent checks become unknown. A Caddy or host
+outage also prevents access to the dashboard.
+
+## Data, upgrades and backups
+
+Run **one API replica**. Active watchers, OAuth attempts, session ownership
+and review workers remain process-local. PostgreSQL holds persistent product
+state. Redis enforces the coaching limit and a Redis failure makes coaching
+return 503. The API resumes pending reviews with game IDs after restart.
+
+Keep the original `api-data` volume mounted. At first startup, an existing
+`/app/data/state.json` is imported transactionally and left unchanged.
+The database becomes authoritative after successful migration. Switching
+back to the old file loses visibility of later writes. Before upgrading,
+take an encrypted off-host backup of the environment file, volumes and
+database. For a running installation, create a logical dump outside the repo.
+
+```sh
+umask 077
+docker compose --env-file infrastructure/.env.cloud -f infrastructure/compose.cloud.yaml \
+  exec -T postgres pg_dump -U chess -Fc chess > "$HOME/chess-$(date +%Y%m%d-%H%M%S).dump"
+```
+
+Test restores in an isolated database with `pg_restore --exit-on-error`.
+Roll back using a compatible image and the corresponding database backup.
+Keep named volumes during redeployment. Avoid `down -v` on a live installation.
+
+## Local development
+
+Native Node runs use the JSON store and in-process rate limiting by default.
+See [local setup](../docs/mvp.md). For the local Web stack, configure
+`infrastructure/.env` from `.env.example` and run
+`docker compose -f infrastructure/compose.yaml up -d --build`. This stack
+uses the PostgreSQL and Redis containers with development credentials and
+serves Web on port 8080. The independent dashboard belongs to the cloud
+stack. Use `STATE_BACKEND=postgres` with `POSTGRES_URL` and
+`REDIS_RATE_LIMIT_ENABLED=true` with `REDIS_URL` to opt in from native Node.
+
+For integration tests, set `TEST_POSTGRES_URL` to an isolated test server
+with database creation privileges and `TEST_REDIS_URL` to a disposable
+instance before running `pnpm test`. The tests create and remove a random
+database and use Redis keys with short expirations.

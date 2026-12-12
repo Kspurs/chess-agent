@@ -1,4 +1,5 @@
 .git
+infrastructure/.deploy.lock
 .agents
 .codex
 .aws

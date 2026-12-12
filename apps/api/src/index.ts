@@ -67,6 +67,7 @@ export interface ApiOptions extends AccountApiOptions {
   readonly agent: AgentRunner;
   readonly eventStore?: SessionEventStore;
   readonly rateLimitPerMinute?: number;
+  readonly takeCoachRequest?: (user: UserId) => Promise<boolean>;
   readonly now?: () => Date;
   readonly onInternalError?: (error: unknown) => void;
   readonly gameSync?: GameSyncService;
@@ -156,7 +157,8 @@ export function createApi(options: ApiOptions): FastifyInstance {
 
   app.post("/v1/agent/runs", async (request, reply) => {
     const userId = await requireUser(request, options.authenticate);
-    if (!limiter.take(userId)) throw new ApiHttpError(429, "RATE_LIMITED", "Too many requests");
+    const allowed = options.takeCoachRequest ? await options.takeCoachRequest(userId) : limiter.take(userId);
+    if (!allowed) throw new ApiHttpError(429, "RATE_LIMITED", "Too many requests");
     const body = requireRecord(request.body);
     const message = requireString(body.message, "message", 1, 20_000);
     const sessionId = body.sessionId === undefined

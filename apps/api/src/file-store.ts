@@ -22,7 +22,7 @@ export interface AgentStateRepository {
   save(userId: UserId, state: StoredAgentState): Promise<void>;
 }
 
-interface StateFile {
+export interface StateFile {
   readonly version: 1;
   readonly encryptedRecords: Record<string, string>;
   readonly chessComProfiles?: Record<string, ChessComProfile>;
@@ -152,6 +152,10 @@ export class FileStateStore implements ChessComProfileStore, EncryptedRecordStor
     });
     this.#tail = operation.then(() => undefined, () => undefined);
     await operation;
+  }
+
+  async snapshot(): Promise<StateFile> {
+    return this.#read();
   }
 
   async #read(): Promise<StateFile> {

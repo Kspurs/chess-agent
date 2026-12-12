@@ -2,7 +2,10 @@ FROM node:24-bookworm-slim AS build
 RUN corepack enable
 WORKDIR /app
 COPY . .
-RUN pnpm install --frozen-lockfile && pnpm exec tsc -b
+RUN pnpm install --frozen-lockfile --filter chess-agent --filter @chess-agent/api... \
+    && pnpm exec tsc -b apps/api \
+    && find . -name node_modules -prune -exec rm -rf {} + \
+    && pnpm install --frozen-lockfile --offline --prod --filter @chess-agent/api...
 
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends stockfish && rm -rf /var/lib/apt/lists/* && corepack enable
