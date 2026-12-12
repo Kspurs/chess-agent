@@ -7,6 +7,22 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: chess_test
+          POSTGRES_PASSWORD: test_only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chess_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,6 +36,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm check
       - run: pnpm test
+        env:
+          TEST_POSTGRES_URL: postgresql://postgres:test_only@127.0.0.1:5432/chess_test
+          TEST_REDIS_URL: redis://127.0.0.1:6379/0
       - run: pnpm eval
       - run: pnpm build
 
