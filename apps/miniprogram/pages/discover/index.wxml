@@ -1,0 +1,33 @@
+<view class="screen discovery">
+  <view class="intro">
+    <view class="kicker">CHESS AGENT  /  影像选集</view>
+    <view class="intro-title">发现好棋</view>
+    <view class="intro-note">从棋手访谈到逐步拆局，挑一段你想看的。</view>
+  </view>
+
+  <view class="filters">
+    <button wx:for="{{platforms}}" wx:key="*this" class="chip {{platform === item ? 'active' : ''}}"
+      data-platform="{{item}}" bindtap="selectPlatform">{{item}}</button>
+  </view>
+  <input class="field" aria-label="搜索视频" placeholder="搜棋手、开局或讲解人"
+    value="{{query}}" bindinput="search" confirm-type="search" />
+  <view class="catalog-label">编辑精选 · {{videos.length}} 部视频</view>
+
+  <view wx:for="{{videos}}" wx:key="id" class="panel video-card">
+    <view class="meta"><text class="source">{{item.platform}}</text><text>{{item.topic}}</text></view>
+    <view class="video-title">{{item.title}}</view>
+    <view class="byline">{{item.author}}</view>
+    <view class="caption">{{item.note}}</view>
+    <view class="actions">
+      <button wx:if="{{item.platform === '哔哩哔哩'}}" class="action primary" data-id="{{item.id}}" bindtap="openBilibili">去 B 站观看 ↗</button>
+      <button class="action" data-id="{{item.id}}" bindtap="copyLink">复制链接</button>
+    </view>
+  </view>
+  <view wx:if="{{!videos.length}}" class="panel">
+    <view class="section-heading">没有找到匹配的视频</view>
+    <view class="caption">试试另一个平台，或换个棋手名字。</view>
+    <button class="action" bindtap="resetFilters">查看全部视频</button>
+  </view>
+  <view class="footnote">视频由原平台播放。复制链接后可在浏览器打开。</view>
+  <navigator class="lesson-link" url="/pages/openings/index">想动手走几步？去学开局 ›</navigator>
+</view>

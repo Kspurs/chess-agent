@@ -16,3 +16,4 @@ training/runs/
 .venv-training/
 *.gguf
 .DS_Store
+apps/miniprogram/project.private.config.json

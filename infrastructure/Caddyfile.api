@@ -1,0 +1,11 @@
+{$API_DOMAIN} {
+	route {
+		@webOnly path /v1/session /v1/local/session /v1/oauth/lichess/start /v1/oauth/lichess/callback
+		respond @webOnly 404
+
+		@api path /health /v1/*
+		reverse_proxy @api api:3000
+
+		respond 404
+	}
+}

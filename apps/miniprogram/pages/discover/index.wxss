@@ -1,0 +1,15 @@
+.intro { padding: 34rpx; border-radius: 24rpx; background: #213c30; color: #fffdf5; }
+.kicker { color: #dce9ab; font-size: 22rpx; letter-spacing: 3rpx; }
+.intro-title { margin: 12rpx 0; font-size: 52rpx; font-weight: 750; }
+.intro-note { color: #e0e8db; font-size: 27rpx; line-height: 1.5; }
+.filters { display: flex; flex-wrap: wrap; gap: 10rpx; margin: 26rpx 0 14rpx; }
+.chip { margin: 0; padding: 16rpx 20rpx; border-radius: 32rpx; background: #e7ebdf; font-size: 26rpx; line-height: 1.4; }
+.chip::after { border: 0; }
+.chip.active { color: white; background: #294c36; }
+.catalog-label, .footnote, .byline { color: #536555; font-size: 24rpx; }
+.catalog-label { margin-top: 22rpx; }
+.meta { display: flex; align-items: center; gap: 14rpx; font-size: 24rpx; color: #536555; }
+.source { background: #e9efda; padding: 5rpx 12rpx; border-radius: 8rpx; color: #334c35; font-weight: 650; }
+.video-title { font-size: 34rpx; line-height: 1.4; font-weight: 720; margin: 16rpx 0 6rpx; }
+.video-card .actions { margin-bottom: 0; }
+.lesson-link { padding: 22rpx 0; font-size: 28rpx; font-weight: 650; color: #294c36; }

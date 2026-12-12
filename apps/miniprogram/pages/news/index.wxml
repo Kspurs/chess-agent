@@ -8,7 +8,7 @@
 </view>
 
 <view class="feed">
-  <navigator class="opening-entry" url="/pages/openings/index" open-type="switchTab">开局学习 ›</navigator>
+  <navigator class="opening-entry" url="/pages/openings/index">开局学习 ›</navigator>
   <view class="search">
     <input class="search-input" placeholder="搜索资讯标题" aria-label="搜索资讯标题"
       value="{{query}}" bindinput="search" confirm-type="search" />
