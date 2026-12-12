@@ -1,3 +1,4 @@
+import type { ChessComProfile, ChessComProfileStore } from "./chesscom.js";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -24,6 +25,7 @@ export interface AgentStateRepository {
 interface StateFile {
   readonly version: 1;
   readonly encryptedRecords: Record<string, string>;
+  readonly chessComProfiles?: Record<string, ChessComProfile>;
   readonly agentStates: Record<string, StoredAgentState>;
   readonly puzzleProgress?: PuzzleProgressState;
   readonly sessionEvents?: Record<string, readonly PlatformEvent[]>;
@@ -36,7 +38,7 @@ interface StateFile {
 const EMPTY_STATE: StateFile = { version: 1, encryptedRecords: {}, agentStates: {} };
 
 /** Atomic, permission-restricted local persistence for the single-node MVP. */
-export class FileStateStore implements EncryptedRecordStore, AgentStateRepository, PuzzleProgressRepository, AuditSink, EngineAnalysisCache, ReviewArtifactRepository {
+export class FileStateStore implements ChessComProfileStore, EncryptedRecordStore, AgentStateRepository, PuzzleProgressRepository, AuditSink, EngineAnalysisCache, ReviewArtifactRepository {
   #tail: Promise<void> = Promise.resolve();
 
   constructor(private readonly path: string) {}
@@ -57,6 +59,19 @@ export class FileStateStore implements EncryptedRecordStore, AgentStateRepositor
       const encryptedRecords = { ...state.encryptedRecords };
       delete encryptedRecords[key];
       return { ...state, encryptedRecords };
+    });
+  }
+
+  async getChessComProfile(userId: UserId): Promise<ChessComProfile | undefined> {
+    return (await this.#read()).chessComProfiles?.[userId];
+  }
+
+  async setChessComProfile(userId: UserId, profile: ChessComProfile | undefined): Promise<void> {
+    await this.#mutate((state) => {
+      const chessComProfiles = { ...state.chessComProfiles };
+      if (profile === undefined) delete chessComProfiles[userId];
+      else chessComProfiles[userId] = profile;
+      return { ...state, chessComProfiles };
     });
   }
 

@@ -19,7 +19,8 @@ What it checks:
 - the API is healthy, or starts it when needed;
 - local session creation works;
 - connection status works;
-- one agent request succeeds, unless `HARNESS_AGENT_REQUEST=false`.
+- the openings catalog and puzzle profile are available;
+- the coach answers a chess question, unless `HARNESS_AGENT_REQUEST=false`.
 
 Useful options:
 
@@ -27,7 +28,7 @@ Useful options:
 HARNESS_BUILD=false pnpm harness:local
 HARNESS_START_API=false pnpm harness:local
 HARNESS_AGENT_REQUEST=false pnpm harness:local
-HARNESS_AGENT_PROMPT="Review my most recent completed game." pnpm harness:local
+HARNESS_AGENT_PROMPT="Why is castling useful?" pnpm harness:local
 MODEL_NAME=qwen3:4b pnpm harness:local
 AGENT_FRAMEWORK=langchain pnpm harness:local
 ```
@@ -47,5 +48,5 @@ RUN_AGENT_MODEL_HARNESS=true MODEL_NAME=qwen3:4b pnpm harness:agent
 ```
 
 The live checks are useful before promoting a tuned model or a new RAG corpus.
-They verify that the model can still select review tools and answer basic chess
-sanity prompts.
+These evaluations exercise the standalone tool runtime and basic chess prompts.
+The configured API coach is exercised in the product workflow tests.

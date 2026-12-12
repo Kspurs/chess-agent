@@ -1,0 +1,10 @@
+<view class="screen">
+  <view class="heading">{{reviewing ? '解释这盘棋' : '问棋类教练'}}</view>
+  <view wx:for="{{messages}}" wx:key="id" class="panel"><view>{{item.role}}</view><text class="caption" selectable>{{item.text}}</text></view>
+  <view wx:if="{{error}}" class="caption danger-text">{{error}}</view>
+  <view class="panel">
+    <textarea class="field" auto-height value="{{question}}" maxlength="4000" bindinput="input" disabled="{{busy}}"
+      placeholder="{{reviewing ? '这一步为什么是失误？' : '输入你想了解的棋类问题'}}" />
+    <button class="action primary" disabled="{{busy || !question}}" bindtap="send">{{busy ? '等待教练回答…' : '发送'}}</button>
+  </view>
+</view>

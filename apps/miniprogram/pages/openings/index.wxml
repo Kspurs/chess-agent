@@ -1,0 +1,19 @@
+<view class="openings">
+  <view wx:if="{{loading}}" role="status">正在加载开局…</view>
+  <view wx:elif="{{error}}">
+    <view role="alert">{{error}}</view>
+    <button bindtap="loadLessons">重试</button>
+  </view>
+  <block wx:elif="{{lesson}}">
+    <picker mode="selector" range="{{lessons}}" range-key="nameZh" value="{{lessonIndex}}" bindchange="selectLesson">
+      <view class="lesson-picker">{{lesson.eco}} · {{lesson.nameZh}} ▾</view>
+    </picker>
+    <view class="lesson-note">{{lesson.summaryZh}}</view>
+    <chess-board fen="{{fen}}" last-move="{{lastMove}}" />
+    <view class="move-controls">
+      <button bindtap="moveStep" data-delta="-1" disabled="{{step === 0}}">上一步</button>
+      <text aria-live="polite">{{moveLabel}} · {{step}}/{{lesson.positions.length - 1}}</text>
+      <button bindtap="moveStep" data-delta="1" disabled="{{step >= lesson.positions.length - 1}}">下一步</button>
+    </view>
+  </block>
+</view>

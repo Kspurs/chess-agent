@@ -9,6 +9,10 @@ button::after { border: 0; }
 .masthead-note { position: relative; z-index: 1; color: #c1d0c3; font-size: 13px; margin-top: 8px; }
 .knight { position: absolute; right: 18px; bottom: -35px; color: #354b3d; font-size: 152px; line-height: 1; }
 .feed { padding: 18px 18px calc(28px + env(safe-area-inset-bottom)); }
+.opening-entry { padding: 12px; margin-bottom: 12px; border-radius: 12px; background: #e5ebd4; font-size: 14px; font-weight: 700; }
+.search { display: flex; align-items: center; background: #fffdf3; border: 1px solid #d9ded1; border-radius: 12px; margin-bottom: 12px; }
+.search-input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; font-size: 15px; }
+.clear-search { flex-shrink: 0; padding: 12px; font-size: 13px; color: #355344; }
 .toolbar, .filters { display: flex; align-items: center; gap: 7px; }
 .toolbar { justify-content: space-between; }
 .filter { border-radius: 24px; background: #e9e9e0; padding: 11px 12px; font-size: 13px; }

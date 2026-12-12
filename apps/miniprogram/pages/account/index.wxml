@@ -1,0 +1,20 @@
+<view class="screen">
+  <view class="panel">
+    <view class="heading">Lichess 账号</view>
+    <view wx:if="{{connected}}" class="caption">已绑定 {{username}}</view>
+    <view wx:else class="caption">绑定后可以对弈、读取棋谱和复盘。</view>
+    <view class="actions">
+      <button class="action primary" disabled="{{busy}}" bindtap="start">{{connected ? '重新授权' : '生成授权链接'}}</button>
+      <button wx:if="{{connected}}" class="action" disabled="{{busy}}" bindtap="disconnect">解除绑定</button>
+    </view>
+    <view wx:if="{{attempt}}" class="caption">在系统浏览器打开复制的链接，完成授权后返回这里确认。</view>
+    <view wx:if="{{status}}" class="caption">{{status}}</view>
+    <view wx:if="{{error}}" class="caption danger-text">{{error}}</view>
+    <view class="actions">
+      <button wx:if="{{attempt && !candidate}}" class="action" bindtap="copyLink">复制授权链接</button>
+      <button class="action" disabled="{{busy}}" bindtap="refresh">{{busy ? '处理中…' : '刷新状态'}}</button>
+      <button wx:if="{{candidate}}" class="action primary" disabled="{{busy}}" bindtap="confirm">确认绑定 {{candidate}}</button>
+    </view>
+  </view>
+  <navigator class="panel list-row" url="/pages/coach/index">棋类问答 <text>›</text></navigator>
+</view>

@@ -94,9 +94,19 @@ export class GameReviewService {
 
   async getJob(jobId: JobId, requestedBy?: UserId): Promise<Job<ReviewArtifact>> {
     const persisted = this.#jobs.has(jobId) ? undefined : await this.repository?.getReviewJob?.(jobId);
-    if (persisted !== undefined) {
-      this.#jobs.set(jobId, persisted.job);
-      this.#owners.set(jobId, persisted.owner);
+    if (persisted !== undefined && !this.#jobs.has(jobId)) {
+      if (requestedBy !== undefined && persisted.owner !== requestedBy) {
+        throw new ReviewServiceError("FORBIDDEN", "User cannot access this review job");
+      }
+      if (persisted.job.status === "queued" || persisted.job.status === "running") {
+        await this.#setJob(jobId, persisted.owner, {
+          id: jobId, status: "failed", progress: 100,
+          error: { code: "INTERNAL", message: "Review was interrupted. Start a new review to retry.", retryable: true }
+        });
+      } else {
+        this.#jobs.set(jobId, persisted.job);
+        this.#owners.set(jobId, persisted.owner);
+      }
     }
     const job = this.#jobs.get(jobId);
     if (job === undefined) throw new ReviewServiceError("NOT_FOUND", "Review job was not found");

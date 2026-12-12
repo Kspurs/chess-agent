@@ -1,4 +1,4 @@
-import type { PlatformEvent } from "@chess-agent/event-protocol";
+import type { PlatformEvent, ReviewMomentEvent, ReviewPositionEvent } from "@chess-agent/event-protocol";
 
 export interface AgentRunResponse {
   readonly sessionId: string;
@@ -8,14 +8,8 @@ export interface AgentRunResponse {
   };
 }
 
-export async function runAgent(message: string, sessionId?: string): Promise<AgentRunResponse> {
-  const response = await fetch("/v1/agent/runs", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ message, ...(sessionId === undefined ? {} : { sessionId }) })
-  });
-  if (!response.ok) throw new Error(await apiError(response));
-  return await response.json() as AgentRunResponse;
+export function runAgent(message: string, sessionId?: string, review?: { jobId: string; ply?: number }): Promise<AgentRunResponse> {
+  return requestJson("/v1/agent/runs", { message, sessionId, review });
 }
 
 export async function loadEventSnapshot(sessionId: string, after = 0): Promise<readonly PlatformEvent[]> {
@@ -25,14 +19,14 @@ export async function loadEventSnapshot(sessionId: string, after = 0): Promise<r
   return Array.isArray(body.events) ? body.events as PlatformEvent[] : [];
 }
 
-export async function analyzePosition(fen: string): Promise<Omit<import("@chess-agent/event-protocol").ReviewPositionEvent, "ply">> {
+export async function analyzePosition(fen: string): Promise<Omit<ReviewPositionEvent, "ply">> {
   const response = await fetch("/v1/analysis/position", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ fen })
   });
   if (!response.ok) throw new Error(await apiError(response));
-  return await response.json() as Omit<import("@chess-agent/event-protocol").ReviewPositionEvent, "ply">;
+  return await response.json() as Omit<ReviewPositionEvent, "ply">;
 }
 
 export interface PuzzleMoveResponse {
@@ -100,4 +94,68 @@ async function apiError(response: Response): Promise<string> {
   } catch {
     return `Request failed (${response.status})`;
   }
+}
+
+export interface GameView {
+  readonly id: string;
+  readonly mode: "computer" | "human";
+  readonly variant: string;
+  readonly status: string;
+  readonly result: string;
+  readonly fen: string;
+  readonly revision: number;
+  readonly moves: readonly { readonly san: string; readonly uci: string }[];
+  readonly orientation: "white" | "black";
+  readonly clock?: {
+    readonly whiteMs: number;
+    readonly blackMs: number;
+    readonly running: "white" | "black" | null;
+  };
+  readonly sessionId?: string;
+}
+
+export interface PuzzleSummary {
+  readonly id: string;
+  readonly initialFen: string;
+  readonly rating: number;
+  readonly themes: readonly string[];
+}
+
+export interface ReviewJob {
+  readonly id: string;
+  readonly progress: number;
+  readonly status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  readonly error?: { readonly message: string };
+  readonly result?: {
+    readonly criticalMoments: readonly ReviewMomentEvent[];
+    readonly positions: readonly ReviewPositionEvent[];
+  };
+}
+
+export interface OpeningLesson {
+  readonly id: string;
+  readonly eco: string;
+  readonly name: string;
+  readonly summary: string;
+  readonly positions: readonly { readonly fen: string; readonly san?: string; readonly uci?: string }[];
+}
+
+export interface NewsStory {
+  readonly title: string;
+  readonly source: string;
+  readonly publishedAt: string;
+  readonly url: string;
+}
+
+export async function requestJson<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
+    ...(body === undefined ? {} : {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }),
+    ...(signal === undefined ? {} : { signal })
+  });
+  if (!response.ok) throw new Error(await apiError(response));
+  return await response.json() as T;
 }

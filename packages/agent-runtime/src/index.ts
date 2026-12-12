@@ -78,7 +78,7 @@ export class AgentRuntime {
 
   constructor(
     private readonly model: AgentModel,
-    private readonly tools: AgentToolExecutor,
+    private readonly tools: AgentToolExecutor | undefined,
     private readonly trace: TraceSink,
     private readonly options: AgentRuntimeOptions
   ) {
@@ -104,7 +104,7 @@ export class AgentRuntime {
         currentStep = step;
         await this.trace.write({ type: "model.started", step });
         const response = await withAbort(
-          this.model.respond({ messages, tools: TOOL_DESCRIPTORS, signal: controller.signal }),
+          this.model.respond({ messages, tools: this.tools === undefined ? [] : TOOL_DESCRIPTORS, signal: controller.signal }),
           controller.signal
         );
         addUsage(usage, response.usage);
@@ -115,14 +115,16 @@ export class AgentRuntime {
           await this.trace.write({ type: "run.completed", step });
           return {
             message: response.message,
-            actions: uniqueActions([...inferredActions, ...(response.actions ?? [])]),
+            actions: this.tools === undefined ? [] : uniqueActions([...inferredActions, ...(response.actions ?? [])]),
             steps: step,
             usage,
             messages
           };
         }
 
-        if (response.calls.length === 0) throw new AgentRuntimeError("INVALID_MODEL_OUTPUT", "Model returned no tool calls");
+        if (this.tools === undefined || response.calls.length === 0) {
+          throw new AgentRuntimeError("INVALID_MODEL_OUTPUT", "Unexpected tool response");
+        }
         messages.push({
           role: "assistant",
           content: "",

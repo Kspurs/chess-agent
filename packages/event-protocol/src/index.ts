@@ -50,6 +50,8 @@ export type PlatformEvent =
       readonly moves?: readonly { readonly san: string; readonly uci: string }[];
       readonly orientation?: "white" | "black";
       readonly status?: string;
+      readonly legalMoves?: readonly string[];
+      readonly drawOffer?: "white" | "black" | null;
     }>
   | EventEnvelope<"game.clock_changed", { readonly gameId: GameId; readonly whiteMs: number; readonly blackMs: number; readonly running: "white" | "black" | null }>
   | EventEnvelope<"game.completed", { readonly gameId: GameId; readonly result: string }>

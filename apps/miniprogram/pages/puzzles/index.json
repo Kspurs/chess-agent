@@ -1,0 +1,1 @@
+{ "navigationBarTitleText": "刷题", "usingComponents": { "chess-board": "/components/board/index" } }

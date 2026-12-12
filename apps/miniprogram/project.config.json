@@ -1,6 +1,6 @@
 {
   "appid": "touristappid",
-  "projectname": "chess-agent-news",
+  "projectname": "chess-agent",
   "compileType": "miniprogram",
   "miniprogramRoot": "./",
   "setting": {

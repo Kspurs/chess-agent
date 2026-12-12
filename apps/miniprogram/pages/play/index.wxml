@@ -1,0 +1,62 @@
+<view class="screen">
+  <view wx:if="{{error}}" class="panel caption danger-text">{{error}}</view>
+  <view wx:if="{{notice}}" class="caption">{{notice}}</view>
+  <view wx:if="{{!connected}}" class="panel">
+    <view class="heading">Lichess 对弈</view>
+    <view class="caption">绑定 Lichess，即可电脑对弈、挑战好友和复盘。</view>
+    <view class="actions">
+      <navigator class="action primary" url="/pages/account/index" open-type="switchTab">绑定账号</navigator>
+      <button class="action" bindtap="refresh" disabled="{{busy}}">刷新</button>
+    </view>
+  </view>
+  <block wx:else>
+    <view class="panel">
+      <view class="heading">开始对弈</view>
+      <view class="caption">已绑定 {{username}}</view>
+      <view class="actions">
+        <button class="action {{mode === 'computer' ? 'primary' : ''}}" disabled="{{seeking}}" data-value="computer" bindtap="setMode">电脑对弈</button>
+        <button class="action {{mode === 'human' ? 'primary' : ''}}" disabled="{{seeking}}" data-value="human" bindtap="setMode">挑战用户</button>
+        <button class="action {{mode === 'seek' ? 'primary' : ''}}" disabled="{{seeking}}" data-value="seek" bindtap="setMode">随机匹配</button>
+      </view>
+      <view wx:if="{{mode !== 'seek'}}" class="actions">
+        <button class="action {{color === 'white' ? 'primary' : ''}}" data-value="white" bindtap="setColor">执白</button>
+        <button class="action {{color === 'black' ? 'primary' : ''}}" data-value="black" bindtap="setColor">执黑</button>
+      </view>
+      <picker range="{{clocks}}" range-key="label" value="{{timeIndex}}" disabled="{{seeking}}" bindchange="setTime">
+        <view class="field">用时 · {{clocks[timeIndex].label}} ▾</view>
+      </picker>
+      <picker wx:if="{{mode === 'computer'}}" range="{{levels}}" value="{{level - 1}}" bindchange="setLevel">
+        <view class="field">电脑等级 · {{level}} ▾</view>
+      </picker>
+      <block wx:else>
+        <input wx:if="{{mode === 'human'}}" class="field" value="{{opponent}}" maxlength="64" placeholder="对手的 Lichess 用户名" bindinput="setOpponent" />
+        <view class="row caption"><text>计入等级分</text><switch checked="{{rated}}" disabled="{{seeking}}" bindchange="setRated" /></view>
+      </block>
+      <button wx:if="{{seeking}}" class="action" bindtap="cancelMatching">取消匹配</button>
+      <button wx:else class="action primary" disabled="{{busy}}" bindtap="create">{{mode === 'computer' ? '开始对弈' : mode === 'seek' ? '开始匹配' : '发送挑战'}}</button>
+    </view>
+    <view class="panel">
+      <view class="row"><view class="section-heading">挑战</view><button class="action" disabled="{{busy}}" bindtap="refresh">刷新</button></view>
+      <view wx:if="{{!incoming.length && !outgoing.length}}" class="caption">暂无挑战。</view>
+      <view wx:for="{{incoming}}" wx:key="id" class="list-row">
+        <view>{{item.username}}<view class="caption">{{item.timeControl}} · {{item.variant}}</view></view>
+        <view class="actions">
+          <button wx:if="{{item.variant === 'standard'}}" class="action primary" data-id="{{item.id}}" data-response="accept" bindtap="respond" disabled="{{busy}}">接受</button>
+          <button class="action" data-id="{{item.id}}" data-response="decline" bindtap="respond" disabled="{{busy}}">拒绝</button>
+        </view>
+      </view>
+      <view wx:for="{{outgoing}}" wx:key="id" class="list-row">
+        <view>{{item.username}}<view class="caption">等待接受 · {{item.timeControl}}</view></view>
+        <button class="action" data-id="{{item.id}}" bindtap="cancel" disabled="{{busy}}">撤销</button>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="row"><view class="section-heading">最近对局</view><button class="action" disabled="{{busy}}" bindtap="refresh">刷新</button></view>
+      <view wx:if="{{!games.length}}" class="caption">暂无对局记录。</view>
+      <view wx:for="{{games}}" wx:key="id" class="list-row" bindtap="open" data-id="{{item.id}}">
+        <view>{{item.opponent || (item.mode === 'computer' ? '电脑对弈' : '玩家对弈')}}<view class="caption">{{item.id}} · {{item.label}}</view></view>
+        <text>{{item.result === '*' ? '' : item.result}} ›</text>
+      </view>
+    </view>
+  </block>
+</view>

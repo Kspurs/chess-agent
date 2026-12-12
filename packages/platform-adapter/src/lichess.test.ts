@@ -221,21 +221,55 @@ describe("LichessPlatform", () => {
 
   it("calls draw response, cancellation, and rematch endpoints", async () => {
     const requests: Array<{ url: string; method?: string }> = [];
+    let completed = false;
     const platform = new LichessPlatform({
       credentials,
       userId,
       fetch: async (input, init) => {
         const url = String(input);
         requests.push({ url, ...(init?.method === undefined ? {} : { method: init.method }) });
-        return url.includes("/game/export/") ? Response.json(game) : Response.json({ ok: true });
+        return url.includes("/game/export/") ? Response.json({
+          ...game, ...(completed ? { status: "resign" } : {})
+        }) : Response.json(url.endsWith("/api/challenge/Bob") ? { id: "rematch1" } : { ok: true });
       }
     });
     await platform.respondToDraw("abc12345" as never, userId, false, 2);
     await platform.cancelChallenge("pending1" as never, userId);
+    completed = true;
     await platform.requestRematch("abc12345" as never, userId);
     expect(requests.some(({ url, method }) => url.endsWith("/draw/no") && method === "POST")).toBe(true);
-    expect(requests.some(({ url, method }) => url.endsWith("/api/challenge/pending1") && method === "DELETE")).toBe(true);
-    expect(requests.some(({ url, method }) => url.endsWith("/rematch") && method === "POST")).toBe(true);
+    expect(requests.some(({ url, method }) => url.endsWith("/api/challenge/pending1/cancel") && method === "POST")).toBe(true);
+    expect(requests.some(({ url, method }) => url.endsWith("/api/challenge/Bob") && method === "POST")).toBe(true);
+  });
+
+  it("matches a new lobby game through the event stream", async () => {
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      start(value) { controller = value; }
+    });
+    const event = (gameId: string, source: string) => {
+      controller?.enqueue(encoder.encode(JSON.stringify({ type: "gameStart", game: { gameId, source } }) + "\n"));
+    };
+    const platform = new LichessPlatform({
+      credentials,
+      userId,
+      fetch: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        if (path === "/api/account/playing") return Response.json({ nowPlaying: [{ gameId: "existing" }] });
+        if (path === "/api/stream/event") {
+          event("existing", "lobby");
+          return new Response(stream);
+        }
+        expect(path).toBe("/api/board/seek");
+        expect(String(init?.body)).toContain("time=10&increment=5&rated=false");
+        event("separate", "friend");
+        event("paired", "lobby");
+        return new Response("\n");
+      }
+    });
+    await expect(platform.seekGame({ minutes: 10, increment: 5, rated: false }, new AbortController().signal))
+      .resolves.toBe("paired");
   });
 
   it("serializes requests and retries rate limits", async () => {

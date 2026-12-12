@@ -1,0 +1,21 @@
+<view class="screen">
+  <view class="row">
+    <view class="heading">战术训练</view>
+    <view wx:if="{{profile}}" class="caption">训练等级 {{profile.rating}} · 连胜 {{profile.currentStreak}}</view>
+  </view>
+  <chess-board fen="{{fen}}" orientation="{{orientation}}" legal-moves="{{busy || complete ? [] : legalMoves}}" last-move="{{lastMove}}" bind:move="move" />
+  <view class="panel">
+    <view wx:if="{{puzzle}}" class="caption">题目等级 {{puzzle.rating}} · {{orientation === 'white' ? '白方走棋' : '黑方走棋'}}</view>
+    <view wx:if="{{message}}" class="caption {{complete && !correct ? 'danger-text' : ''}}">{{message}}</view>
+    <view wx:if="{{hintText}}" class="caption">{{hintText}}</view>
+    <view wx:if="{{error}}" class="caption danger-text">{{error}}</view>
+    <picker range="{{themes}}" range-key="name" value="{{themeIndex}}" bindchange="setTheme"><view class="field">{{themes[themeIndex].name}} ▾</view></picker>
+    <view class="actions">
+      <button class="action primary" loading="{{busy}}" disabled="{{busy}}" bindtap="start">{{puzzle ? '下一题' : '开始刷题'}}</button>
+      <block wx:if="{{puzzle && !complete}}">
+        <button class="action" data-level="1" bindtap="hint" disabled="{{busy}}">主题提示</button>
+        <button class="action" data-level="2" bindtap="hint" disabled="{{busy}}">落点提示</button>
+      </block>
+    </view>
+  </view>
+</view>

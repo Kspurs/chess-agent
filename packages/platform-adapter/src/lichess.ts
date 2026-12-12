@@ -14,6 +14,8 @@ import {
   type ChessPlatform,
   type CreateGameOptions,
   type GameSyncUpdate,
+  type PlatformChallenge,
+  type SeekOptions,
   type VersionedGame
 } from "./index.js";
 
@@ -113,9 +115,11 @@ export async function exchangeLichessAuthorizationCode(input: {
   readonly codeVerifier: string;
   readonly fetch?: typeof fetch;
   readonly baseUrl?: string;
+  readonly signal?: AbortSignal;
 }): Promise<{ readonly accessToken: string }> {
   const response = await (input.fetch ?? fetch)(new URL("/api/token", input.baseUrl ?? DEFAULT_BASE_URL), {
     method: "POST",
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams({
       grant_type: "authorization_code",
@@ -243,6 +247,51 @@ export class LichessPlatform implements ChessPlatform {
     return this.#mapGame(await response.json());
   }
 
+  async hasOngoingGames(): Promise<boolean> {
+    return (await this.#ongoingGames(AbortSignal.timeout(10_000))).length > 0;
+  }
+
+  async #ongoingGames(signal: AbortSignal): Promise<unknown[]> {
+    const response = await this.#request("/api/account/playing", { signal });
+    const value: unknown = await response.json();
+    if (!isRecord(value) || !Array.isArray(value.nowPlaying)) throw providerDataError("ongoing games");
+    return value.nowPlaying;
+  }
+
+  async seekGame(options: SeekOptions, signal: AbortSignal): Promise<GameId | undefined> {
+    const controller = new AbortController();
+    const combined = AbortSignal.any([signal, controller.signal]);
+    const ongoing = await this.#ongoingGames(combined);
+    const existing = new Set(ongoing.flatMap((game) => isRecord(game) && typeof game.gameId === "string" ? [game.gameId] : []));
+    const events = await this.#request("/api/stream/event", { signal: combined });
+    let gracePeriod: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const body = events.body;
+      if (body === null) throw providerDataError("event stream");
+      const form = new URLSearchParams({
+        time: String(options.minutes), increment: String(options.increment),
+        rated: String(options.rated), variant: "standard"
+      });
+      const seek = this.#request("/api/board/seek", { method: "POST", body: form, signal: combined });
+      const end = seek.then((response) => response.text()).then(() => {
+        if (combined.aborted) return undefined;
+        return new Promise<undefined>((resolve) => { gracePeriod = setTimeout(resolve, 3000, undefined); });
+      });
+      const match = async () => {
+        for await (const event of readNdjson(body, combined)) {
+          if (!isRecord(event) || event.type !== "gameStart" || !isRecord(event.game)) continue;
+          const { gameId, source } = event.game;
+          if (typeof gameId === "string" && source === "lobby" && !existing.has(gameId)) return gameId as GameId;
+        }
+        return undefined;
+      };
+      return await Promise.race([match(), end]);
+    } finally {
+      controller.abort();
+      clearTimeout(gracePeriod);
+    }
+  }
+
   async listRecentGames(_userId: UserId, page: PageRequest): Promise<Page<VersionedGame>> {
     const credential = await this.#credential();
     const offset = page.cursor === undefined ? 0 : Number.parseInt(page.cursor, 10);
@@ -253,7 +302,8 @@ export class LichessPlatform implements ChessPlatform {
       moves: "true",
       clocks: "true",
       evals: "false",
-      opening: "false"
+      opening: "false",
+      ongoing: "true"
     }).toString();
     const response = await this.#request(url, { headers: { accept: "application/x-ndjson" } });
     const games = parseNdjson(await response.text()).map((value) => this.#mapGameValue(value, credential.username));
@@ -277,6 +327,24 @@ export class LichessPlatform implements ChessPlatform {
     return this.getGame(gameId);
   }
 
+  async abortGame(gameId: GameId, expectedRevision: number): Promise<VersionedGame> {
+    assertRevision(await this.getGame(gameId), expectedRevision);
+    await this.#request(`/api/board/game/${encodeURIComponent(gameId)}/abort`, { method: "POST" });
+    return this.getGame(gameId);
+  }
+
+  async listChallenges(): Promise<{ incoming: readonly PlatformChallenge[]; outgoing: readonly PlatformChallenge[] }> {
+    const response = await this.#request("/api/challenge");
+    const value: unknown = await response.json();
+    if (!isRecord(value) || !Array.isArray(value.in) || !Array.isArray(value.out)) throw providerDataError("challenges");
+    return { incoming: value.in.flatMap((entry) => challenge(entry, "challenger")),
+      outgoing: value.out.flatMap((entry) => challenge(entry, "destUser")) };
+  }
+
+  async respondToChallenge(id: string, accept: boolean): Promise<void> {
+    await this.#request(`/api/challenge/${encodeURIComponent(id)}/${accept ? "accept" : "decline"}`, { method: "POST" });
+  }
+
   async offerDraw(gameId: GameId, _userId: UserId, expectedRevision: number): Promise<VersionedGame> {
     const current = await this.getGame(gameId);
     assertRevision(current, expectedRevision);
@@ -292,11 +360,21 @@ export class LichessPlatform implements ChessPlatform {
   }
 
   async cancelChallenge(gameId: GameId, _userId: UserId): Promise<void> {
-    await this.#request(`/api/challenge/${encodeURIComponent(gameId)}`, { method: "DELETE" });
+    await this.#request(`/api/challenge/${encodeURIComponent(gameId)}/cancel`, { method: "POST" });
   }
 
-  async requestRematch(gameId: GameId, _userId: UserId): Promise<void> {
-    await this.#request(`/api/board/game/${encodeURIComponent(gameId)}/rematch`, { method: "POST" });
+  async requestRematch(gameId: GameId, userId: UserId): Promise<void> {
+    const { game } = await this.getGame(gameId);
+    const playedWhite = game.whiteUserId === userId;
+    const opponentUsername = playedWhite ? game.blackUsername : game.whiteUsername;
+    if ((!playedWhite && game.blackUserId !== userId) || !opponentUsername || game.mode !== "human" ||
+        game.status === "started" || game.status === "created" || game.variant !== "standard") {
+      throw new PlatformError("INVALID_STATE", "A completed standard game against another player is required");
+    }
+    await this.#createHumanChallenge({
+      requesterUserId: userId, mode: "human", color: playedWhite ? "black" : "white",
+      opponentUsername, initialMs: 300_000, incrementMs: 3_000
+    });
   }
 
   async exportPgn(gameId: GameId): Promise<Pgn> {
@@ -340,7 +418,8 @@ export class LichessPlatform implements ChessPlatform {
         result: mapResult(winner, statusName),
         ...(typeof state.wtime === "number" ? { whiteMs: state.wtime } : {}),
         ...(typeof state.btime === "number" ? { blackMs: state.btime } : {}),
-        running: status === "started" ? turn : null
+        running: status === "started" ? turn : null,
+        drawOffer: state.wdraw === true ? "white" : state.bdraw === true ? "black" : null
       });
       if (status !== "started" && status !== "created") return;
     }
@@ -370,6 +449,8 @@ export class LichessPlatform implements ChessPlatform {
       mode: playerIsAi(players.white) || playerIsAi(players.black) ? "computer" : "human",
       ...(sameUsername(whiteName, localUsername) ? { whiteUserId: this.options.userId } : {}),
       ...(sameUsername(blackName, localUsername) ? { blackUserId: this.options.userId } : {}),
+      ...(whiteName === undefined ? {} : { whiteUsername: whiteName }),
+      ...(blackName === undefined ? {} : { blackUsername: blackName }),
       status: mapStatus(statusName),
       result: mapResult(winner, statusName),
       currentFen: rules.state().fen,
@@ -382,6 +463,7 @@ export class LichessPlatform implements ChessPlatform {
     return this.#serialize(async () => {
       const credential = await this.#credential();
       for (let attempt = 0; ; attempt += 1) {
+        init.signal?.throwIfAborted();
         const headers = new Headers(init.headers);
         headers.set("authorization", `Bearer ${credential.accessToken}`);
         const response = await this.#fetch(path instanceof URL ? path : new URL(path, this.#baseUrl), { ...init, headers });
@@ -480,7 +562,7 @@ function mapStatus(status: string): GameStatus {
 function mapResult(winner: Color | undefined, status: string): GameResult {
   if (winner === "white") return "1-0";
   if (winner === "black") return "0-1";
-  return ["created", "started"].includes(status) ? "*" : "1/2-1/2";
+  return ["created", "started", "aborted", "noStart"].includes(status) ? "*" : "1/2-1/2";
 }
 
 function assertRevision(game: VersionedGame, expected: number): void {
@@ -501,4 +583,15 @@ function providerDataError(field: string): PlatformError {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function challenge(value: unknown, opponent: "challenger" | "destUser"): PlatformChallenge[] {
+  if (!isRecord(value) || typeof value.id !== "string" || !isRecord(value[opponent])) return [];
+  const player = value[opponent];
+  if (typeof player.name !== "string") return [];
+  return [{
+    id: value.id, username: player.name, rated: value.rated === true,
+    variant: isRecord(value.variant) && typeof value.variant.key === "string" ? value.variant.key : "standard",
+    timeControl: isRecord(value.timeControl) && typeof value.timeControl.show === "string" ? value.timeControl.show : ""
+  }];
 }

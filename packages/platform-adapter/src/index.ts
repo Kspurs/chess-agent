@@ -36,6 +36,21 @@ export interface GameSyncUpdate {
   readonly whiteMs?: number;
   readonly blackMs?: number;
   readonly running?: Color | null;
+  readonly drawOffer?: Color | null;
+}
+
+export interface PlatformChallenge {
+  readonly id: string;
+  readonly username: string;
+  readonly variant: string;
+  readonly timeControl: string;
+  readonly rated: boolean;
+}
+
+export interface SeekOptions {
+  readonly minutes: number;
+  readonly increment: number;
+  readonly rated: boolean;
 }
 
 export interface ChessPlatform {
@@ -49,6 +64,10 @@ export interface ChessPlatform {
   cancelChallenge(gameId: GameId, userId: UserId): Promise<void>;
   requestRematch(gameId: GameId, userId: UserId): Promise<void>;
   exportPgn(gameId: GameId): Promise<Pgn>;
+  abortGame?(gameId: GameId, expectedRevision: number): Promise<VersionedGame>;
+  listChallenges?(): Promise<{ incoming: readonly PlatformChallenge[]; outgoing: readonly PlatformChallenge[] }>;
+  respondToChallenge?(id: string, accept: boolean): Promise<void>;
+  seekGame?(options: SeekOptions, signal: AbortSignal): Promise<GameId | undefined>;
   watchGame?(gameId: GameId, onUpdate: (update: GameSyncUpdate) => void, signal: AbortSignal): Promise<void>;
 }
 

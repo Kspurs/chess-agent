@@ -1,21 +1,25 @@
 import { randomUUID } from "node:crypto";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance } from "fastify";
 import type { AgentRunResult } from "@chess-agent/agent-runtime";
-import { parseFen, type Fen } from "@chess-agent/chess-domain";
+import { ChessRules, parseFen, type Fen } from "@chess-agent/chess-domain";
 import { EVENT_PROTOCOL_VERSION, type PlatformEvent } from "@chess-agent/event-protocol";
-import type { EventId, SessionId, UserId } from "@chess-agent/shared-types";
-import type { LichessOAuthCoordinator } from "./oauth.js";
+import type { ReviewArtifact } from "@chess-agent/review";
+import type { EventId, JobId, SessionId, UserId } from "@chess-agent/shared-types";
+import { registerAccounts, type AccountApiOptions } from "./accounts.js";
 import { createNewsReader } from "./news.js";
+import { openings } from "./openings.js";
+import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, workflowError } from "./http.js";
+import { registerWorkflows, type ProductWorkflows } from "./workflows.js";
+import { registerSeeks } from "./seeks.js";
 
-export interface Authenticator {
-  authenticate(authorization: string | undefined): Promise<UserId | undefined>;
-}
+export type { Authenticator } from "./http.js";
 
 export interface AgentRunRequest {
   readonly requestId: string;
   readonly userId: UserId;
   readonly sessionId: SessionId;
   readonly message: string;
+  readonly reviewContext?: { readonly artifact: ReviewArtifact; readonly ply?: number };
 }
 
 export interface AgentRunner {
@@ -26,6 +30,7 @@ export interface AgentRunner {
 
 export interface GameSyncService {
   watch(userId: UserId, sessionId: SessionId, gameId: string, events: SessionEventStore): void;
+  stop?(sessionId: SessionId, gameId: string): void;
   close(): Promise<void>;
 }
 
@@ -54,19 +59,16 @@ export interface PuzzleMoveService {
   submitMove(userId: UserId, puzzleId: string, move: string): Promise<PuzzleMoveResult>;
 }
 
-export interface ApiOptions {
-  readonly authenticate: Authenticator;
+export interface ApiOptions extends AccountApiOptions {
   readonly agent: AgentRunner;
   readonly eventStore?: SessionEventStore;
   readonly rateLimitPerMinute?: number;
   readonly now?: () => Date;
-  readonly lichessOAuth?: LichessOAuthCoordinator;
   readonly onInternalError?: (error: unknown) => void;
   readonly gameSync?: GameSyncService;
   readonly positionAnalyzer?: PositionAnalyzer;
   readonly puzzleMoves?: PuzzleMoveService;
-  readonly localSessionToken?: string;
-  readonly connectionStatus?: (userId: UserId) => Promise<{ readonly lichessConnected: boolean; readonly username?: string }>;
+  readonly workflows?: ProductWorkflows;
   readonly log?: (message: string) => void;
 }
 
@@ -89,10 +91,11 @@ export function createApi(options: ApiOptions): FastifyInstance {
   });
 
   app.setErrorHandler((error, _request, reply) => {
-    const status = error instanceof ApiHttpError ? error.status : 500;
+    const failure = workflowError(error);
+    const status = failure?.status ?? 500;
     if (status === 500) options.onInternalError?.(error);
-    const code = error instanceof ApiHttpError ? error.code : "INTERNAL";
-    const message = status === 500 ? "Internal server error" : error instanceof Error ? error.message : "Request failed";
+    const code = failure?.code ?? "INTERNAL";
+    const message = failure?.message ?? "Internal server error";
     void reply.status(status).send({ error: { code, message } });
   });
 
@@ -103,19 +106,13 @@ export function createApi(options: ApiOptions): FastifyInstance {
     return reply.code(news.items.length ? 200 : 503).send(news);
   });
 
-  app.post("/v1/local/session", async (_request, reply) => {
-    if (options.localSessionToken === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Local login is not configured");
-    reply.header("set-cookie", `chess_agent_session=${encodeURIComponent(options.localSessionToken)}; HttpOnly; SameSite=Strict; Path=/`);
-    return { ready: true };
-  });
+  app.get("/v1/openings", async () => ({ items: openings }));
 
-  app.get("/v1/connection", async (request) => {
-    const userId = await requireUser(request, options.authenticate);
-    return options.connectionStatus?.(userId) ?? { lichessConnected: false };
-  });
+  registerAccounts(app, options);
 
   app.post("/v1/analysis/position", async (request) => {
-    await requireUser(request, options.authenticate);
+    const userId = await requireUser(request, options.authenticate);
+    await requireAnalysisAllowed(userId, options.workflows);
     if (options.positionAnalyzer === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Stockfish analysis is not configured");
     const body = requireRecord(request.body);
     let fen: Fen;
@@ -127,6 +124,12 @@ export function createApi(options: ApiOptions): FastifyInstance {
     return options.positionAnalyzer.analyze(fen);
   });
 
+  const workflows = options.workflows;
+  if (workflows !== undefined) {
+    registerWorkflows(app, workflows, options.authenticate, events, owners, options.gameSync);
+    registerSeeks(app, options.authenticate, workflows);
+  }
+
   app.post<{ Params: { puzzleId: string } }>("/v1/puzzles/:puzzleId/moves", async (request) => {
     const userId = await requireUser(request, options.authenticate);
     if (options.puzzleMoves === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Puzzle play is not configured");
@@ -134,7 +137,10 @@ export function createApi(options: ApiOptions): FastifyInstance {
     const body = requireRecord(request.body);
     const move = requireString(body.move, "move", 4, 5);
     try {
-      return await options.puzzleMoves.submitMove(userId, puzzleId, move);
+      const result = await options.puzzleMoves.submitMove(userId, puzzleId, move);
+      return body.includeLegalMoves === true && !result.complete
+        ? { ...result, legalMoves: new ChessRules(result.fen).legalMoves().map(({ uci }) => uci) }
+        : result;
     } catch (error) {
       if (error instanceof Error && error.name === "PuzzleServiceError" && "code" in error) {
         const status = error.code === "NOT_FOUND" ? 404 : error.code === "COMPLETED" ? 409 : 400;
@@ -142,20 +148,6 @@ export function createApi(options: ApiOptions): FastifyInstance {
       }
       throw error;
     }
-  });
-
-  app.get("/v1/oauth/lichess/start", async (request) => {
-    if (options.lichessOAuth === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Lichess OAuth is not configured");
-    const userId = await requireUser(request, options.authenticate);
-    return { authorizationUrl: options.lichessOAuth.start(userId) };
-  });
-
-  app.get<{ Querystring: { code?: string; state?: string } }>("/v1/oauth/lichess/callback", async (request, reply) => {
-    if (options.lichessOAuth === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Lichess OAuth is not configured");
-    const code = requireString(request.query.code, "code", 1, 1_024);
-    const state = requireString(request.query.state, "state", 1, 1_024);
-    const completed = await options.lichessOAuth.complete(code, state);
-    return reply.redirect(completed.redirectTo);
   });
 
   app.post("/v1/agent/runs", async (request, reply) => {
@@ -172,7 +164,26 @@ export function createApi(options: ApiOptions): FastifyInstance {
 
     options.log?.(`[agent] start session=${sessionId} request=${request.id}`);
 
-    const result = await options.agent.run({ requestId: request.id, userId, sessionId, message });
+    await requireAnalysisAllowed(userId, options.workflows);
+    let context: AgentRunRequest["reviewContext"];
+    if (body.review !== undefined) {
+      if (workflows === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Review is not configured");
+      const reviewContext = requireRecord(body.review);
+      const jobId = requireString(reviewContext.jobId, "jobId", 1, 128) as JobId;
+      const job = await workflows.reviews(userId).getJob(jobId, userId);
+      if (job.status !== "succeeded" || job.result === undefined) {
+        throw new ApiHttpError(409, "NOT_COMPLETED", "The review is not ready");
+      }
+      const ply = reviewContext.ply === undefined ? undefined : requireInteger(reviewContext.ply, "ply", 0, Number.MAX_SAFE_INTEGER);
+      if (ply !== undefined && !job.result.positions?.some((position) => position.ply === ply)) {
+        throw new ApiHttpError(400, "BAD_REQUEST", "The selected position is not in the review");
+      }
+      context = { artifact: job.result, ...(ply === undefined ? {} : { ply }) };
+    }
+    const result = await options.agent.run({
+      requestId: request.id, userId, sessionId, message,
+      ...(context === undefined ? {} : { reviewContext: context })
+    });
     const toolNames = result.messages.flatMap((entry) => entry.role === "assistant" ? (entry.toolCalls ?? []).map((call) => call.name) : []);
     options.log?.(`[agent] complete session=${sessionId} steps=${result.steps} tools=${toolNames.join(",") || "none"} request=${request.id}`);
     publishToolEvents(events, sessionId, userId, result);
@@ -213,7 +224,7 @@ export function createApi(options: ApiOptions): FastifyInstance {
       for (const event of events.list(sessionId, after)) writeSse(reply.raw, event);
       const unsubscribe = events.subscribe(sessionId, (event) => writeSse(reply.raw, event));
       const heartbeat = setInterval(() => reply.raw.write(": heartbeat\n\n"), 15_000);
-      request.raw.once("close", () => {
+      reply.raw.once("close", () => {
         clearInterval(heartbeat);
         unsubscribe();
       });
@@ -287,25 +298,10 @@ class UserRateLimiter {
   }
 }
 
-class ApiHttpError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
-    super(message);
+async function requireAnalysisAllowed(userId: UserId, workflows: ApiOptions["workflows"]): Promise<void> {
+  if (workflows !== undefined && await workflows.hasOngoingGames(userId)) {
+    throw new ApiHttpError(403, "FORBIDDEN", "Analysis and coaching are available after your ongoing Lichess games end.");
   }
-}
-
-async function requireUser(request: FastifyRequest, authenticator: Authenticator): Promise<UserId> {
-  const value = request.headers.authorization;
-  const header = Array.isArray(value) ? value[0] : value;
-  const cookieToken = parseCookie(request.headers.cookie, "chess_agent_session");
-  const user = await authenticator.authenticate(header ?? (cookieToken === undefined ? undefined : `Bearer ${cookieToken}`));
-  if (user === undefined) throw new ApiHttpError(401, "UNAUTHENTICATED", "Authentication required");
-  return user;
-}
-
-function parseCookie(header: string | undefined, name: string): string | undefined {
-  const value = header?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
-  if (value === undefined) return undefined;
-  try { return decodeURIComponent(value); } catch { return undefined; }
 }
 
 function requireOwnedSession(value: string, userId: UserId, owners: Map<SessionId, UserId>): SessionId {
@@ -319,16 +315,6 @@ function parseSequence(value: string | string[] | undefined): number {
   const parsed = Number.parseInt(Array.isArray(value) ? value[0] ?? "" : value, 10);
   if (!Number.isSafeInteger(parsed) || parsed < 0) throw new ApiHttpError(400, "BAD_REQUEST", "Invalid event cursor");
   return parsed;
-}
-
-function requireRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ApiHttpError(400, "BAD_REQUEST", "Request body must be an object");
-  return value as Record<string, unknown>;
-}
-
-function requireString(value: unknown, name: string, min: number, max: number): string {
-  if (typeof value !== "string" || value.trim().length < min || value.length > max) throw new ApiHttpError(400, "BAD_REQUEST", `${name} is invalid`);
-  return value;
 }
 
 function writeSse(stream: NodeJS.WritableStream, event: PlatformEvent): void {

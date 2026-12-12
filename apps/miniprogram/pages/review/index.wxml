@@ -1,0 +1,32 @@
+<view class="screen">
+  <view wx:if="{{error}}" class="panel caption danger-text">{{error}}</view>
+  <button wx:if="{{!game && error}}" class="action" bindtap="open">重试</button>
+  <block wx:if="{{game}}">
+    <chess-board fen="{{fen}}" orientation="{{orientation}}" last-move="{{lastMove}}" />
+    <view class="row caption">
+      <button class="action" data-delta="-1" disabled="{{ply === 0}}" bindtap="jump">上一步</button>
+      <text>{{ply}} / {{count}} 半步</text>
+      <button class="action" data-delta="1" disabled="{{ply >= count}}" bindtap="jump">下一步</button>
+    </view>
+    <view wx:if="{{evaluation && !variationStep}}" class="caption">{{evaluation}}</view>
+    <view class="panel">
+      <view class="section-heading">Stockfish 分析</view>
+      <view wx:if="{{jobStatus === 'queued' || jobStatus === 'running'}}" class="caption">分析中 · {{progress}}%</view>
+      <progress wx:if="{{jobStatus === 'queued' || jobStatus === 'running'}}" percent="{{progress}}" activeColor="#356749" />
+      <view class="actions">
+        <button class="action primary" disabled="{{busy || jobStatus === 'queued' || jobStatus === 'running'}}" bindtap="start">{{jobStatus === 'succeeded' ? '重新分析' : '开始分析'}}</button>
+        <button wx:if="{{jobStatus === 'succeeded'}}" class="action" bindtap="ask">让教练解释</button>
+      </view>
+      <view wx:if="{{jobStatus === 'succeeded' && !moments.length}}" class="caption">没有标记关键失误，可逐步查看引擎评分。</view>
+      <view wx:for="{{moments}}" wx:key="ply" class="list-row" data-ply="{{item.ply}}" bindtap="chooseMoment">
+        <view>第 {{item.turn}} 回合 · {{item.label}}<view class="caption">{{item.playedMove}} → {{item.bestMove || '—'}}</view></view>
+        <text>›</text>
+      </view>
+      <view wx:if="{{selectedMoment && variationCount}}" class="row caption">
+        <button class="action" data-delta="-1" bindtap="stepVariation" disabled="{{!variationStep}}">上一步</button>
+        <text>{{variationLabel || '引擎变化'}} {{variationStep}}/{{variationCount}}</text>
+        <button class="action" data-delta="1" bindtap="stepVariation" disabled="{{variationStep >= variationCount}}">下一步</button>
+      </view>
+    </view>
+  </block>
+</view>

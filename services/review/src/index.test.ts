@@ -46,6 +46,20 @@ describe("GameReviewService", () => {
     await vi.waitFor(async () => expect((await review.getJob(submitted.jobId)).status).toBe("failed"));
     expect(await review.getJob(submitted.jobId)).toMatchObject({ error: { message: "Only completed games can be reviewed" } });
   });
+
+  it("marks an interrupted persisted job as retryable only for its owner", async () => {
+    const id = "interrupted" as JobId;
+    const saveReviewJob = vi.fn();
+    const review = new GameReviewService(new InMemoryChessPlatform(), immediateEngine([]), {}, {
+      getReview: async () => undefined, saveReview: async () => undefined,
+      getReviewJob: async () => ({ owner: userId, job: { id, status: "running", progress: 25 } }),
+      saveReviewJob
+    });
+    await expect(review.getJob(id, "other" as UserId)).rejects.toThrow("User cannot access");
+    expect(saveReviewJob).not.toHaveBeenCalled();
+    await expect(review.getJob(id, userId)).resolves.toMatchObject({ status: "failed", error: { retryable: true } });
+    expect(saveReviewJob).toHaveBeenCalledOnce();
+  });
 });
 
 function immediateEngine(scores: readonly number[]): EngineService {

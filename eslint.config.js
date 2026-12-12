@@ -7,10 +7,14 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node }
+  },
+  {
     files: ["apps/miniprogram/**/*.js"],
     languageOptions: {
       sourceType: "commonjs",
-      globals: { App: "readonly", Page: "readonly", wx: "readonly" }
+      globals: { ...globals.browser, App: "readonly", Page: "readonly", Component: "readonly", wx: "readonly" }
     },
     rules: { "@typescript-eslint/no-require-imports": "off" }
   },

@@ -1,23 +1,20 @@
 # Chess Agent
 
-A local-first conversational chess platform for web and CLI. The model interprets
-intent and selects typed tools; deterministic services own chess rules, Lichess
-state, Stockfish analysis, reviews, puzzles, authorization, and fair play.
+Chess Agent is a local-first chess app. The Web and desktop interface includes news, tactical puzzles, Lichess play, game review, opening
+lessons, the chess coach, and connected accounts.
 
-## What works
+| Feature | Implementation |
+| --- | --- |
+| News | The API aggregates FIDE and Lichess feeds. Web and WeChat show stories by source. |
+| Puzzles | The puzzle service selects puzzles, checks board moves, provides graduated hints, and persists progress. |
+| Play | The Lichess adapter handles OAuth, computer games, human challenges, moves, and live board and clock updates. |
+| Review | The review service analyzes completed games with Stockfish and returns progress, annotations, and key positions. |
+| Openings | A shared bilingual catalog supplies legal move sequences for step-by-step study on Web and WeChat. |
+| Coach | The model answers chess questions and explains a selected completed review or position using server-provided Stockfish evidence. |
 
-- Lichess OAuth PKCE, encrypted credentials, recent games, AI games, human challenges, moves, resign
-- Legal chess state with SAN/UCI/FEN/PGN handling
-- Bounded OpenAI Responses tool loop with six initial tools
-- Local Ollama/Qwen3 tool loop by default; OpenAI remains an optional provider
-- Live human-game assistance denial enforced below the model
-- Bounded Stockfish jobs, cache, MultiPV and mate/centipawn parsing
-- Grounded completed-game reviews and adaptive puzzle sessions
-- Fastify API with authentication, rate limits, session ownership, SSE and replay
-- React chat/board/review/puzzle UI, interactive Unicode CLI, and Tauri desktop shell
-- Native WeChat Mini Program news homepage with FIDE and Lichess feeds
-- Durable encrypted credentials plus persisted agent sessions and history
-- Strict TypeScript, linting, unit/contract tests, behavior evals, and CI
+Clients call the feature APIs directly. The coach runs without tools or game
+credentials. See the [product architecture](docs/product-architecture.md) for
+the API and authentication boundaries.
 
 ## Commands
 
@@ -37,8 +34,9 @@ Run the terminal client after starting the API:
 pnpm --filter @chess-agent/cli start:local
 ```
 
-It creates a secure local session automatically. Use `CHESS_AGENT_API_URL` for a
-non-default API address, or `CHESS_AGENT_TOKEN` when connecting remotely.
+Use `CHESS_AGENT_API_URL` for a non-default API address and `CHESS_AGENT_TOKEN`
+to use the configured CLI account. Open **Accounts** in Web to authorize Lichess
+or link a Chess.com public profile.
 
 The default local model is `qwen3:4b` through Ollama. On macOS, install it with
 `brew install ollama`, start it with `brew services start ollama`, and run
@@ -54,13 +52,13 @@ LoRA fine-tuning for a chess-focused local model lives in `training/`; see
 Local retrieval-augmented generation is available through `rag/corpus`; see
 `docs/rag.md`.
 
-The default agent orchestrator is the in-repo runtime. A LangChain ReAct runtime
-is also available with `AGENT_FRAMEWORK=langchain`.
+The coach uses the in-repo model runtime by default. The Ollama LangChain
+runtime is also available with `AGENT_FRAMEWORK=langchain`.
 
 Repeatable service and agent-quality harnesses are documented in
 `docs/harnesses.md`.
 
-To preview the mobile news homepage, import `apps/miniprogram` into WeChat
+To use the mobile news, training, play, and review features, import `apps/miniprogram` into WeChat
 Developer Tools. See the [mini program setup guide](apps/miniprogram/README.md).
 
 ## Repository map

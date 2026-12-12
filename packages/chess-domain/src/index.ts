@@ -33,6 +33,8 @@ export interface ChessGame {
   readonly mode: GameMode;
   readonly whiteUserId?: UserId;
   readonly blackUserId?: UserId;
+  readonly whiteUsername?: string;
+  readonly blackUsername?: string;
   readonly status: GameStatus;
   readonly result: GameResult;
   readonly currentFen: Fen;

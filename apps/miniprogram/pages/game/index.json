@@ -1,0 +1,1 @@
+{ "navigationBarTitleText": "Lichess 棋盘", "usingComponents": { "chess-board": "/components/board/index" } }

@@ -2,44 +2,37 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  AgentRuntime,
-  LangChainAgentRuntime,
-  MemoryTraceSink,
   OllamaChatModel,
   OpenAICompatibleChatModel,
   OpenAIResponsesModel,
-  type AgentModel,
-  type AgentMessage,
-  type AgentRunResult
+  type AgentModel
 } from "@chess-agent/agent-runtime";
-import {
-  AgentToolExecutor,
-  type AuditSink,
-  type AgentSession
-} from "@chess-agent/agent-tools";
-import { fenAfterPgnPly, parseUciMove, type Fen, type UciMove } from "@chess-agent/chess-domain";
+import { ChessRules, fenAfterPgnPly, parseUciMove, type Fen, type UciMove } from "@chess-agent/chess-domain";
 import { EncryptedLichessCredentialStore, LichessPlatform } from "@chess-agent/platform-adapter";
 import { StockfishAnalysisService, UciProcessWorker } from "@chess-agent/engine";
-import { GameReviewService, type ReviewArtifact, type ReviewArtifactRepository } from "@chess-agent/review";
+import { GameReviewService } from "@chess-agent/review";
 import { InMemoryPuzzleRepository, PuzzleService, parseLichessPuzzleCsv, type PuzzleProvider, type PuzzleRecord } from "@chess-agent/puzzle";
 import { FileRagCorpus, KeywordRagRetriever, type RagRetriever } from "@chess-agent/rag";
-import type { JobId, PuzzleId, SessionId, UserId } from "@chess-agent/shared-types";
+import type { PuzzleId, SessionId, UserId } from "@chess-agent/shared-types";
 import {
   createApi,
   SessionEventStore,
-  type AgentRunRequest,
-  type AgentRunner,
   type Authenticator,
   type GameSyncService
 } from "./index.js";
 import { LichessOAuthCoordinator } from "./oauth.js";
-import { FileStateStore, type AgentStateRepository } from "./file-store.js";
+import { FileStateStore } from "./file-store.js";
+import { ChessCoach } from "./coach.js";
+import { BrowserSessions } from "./browser-session.js";
+import { ChessComLinks } from "./chesscom.js";
+import { MiniProgramSessions } from "./miniprogram-session.js";
 
 export interface ServerConfig {
   readonly host: string;
   readonly port: number;
   readonly appToken: string;
   readonly appUserId: UserId;
+  readonly localSessionEnabled: boolean;
   readonly agentFramework: "custom" | "langchain";
   readonly modelProvider: "ollama" | "openai" | "openai-compatible";
   readonly modelName: string;
@@ -49,6 +42,7 @@ export interface ServerConfig {
   readonly lichessClientId: string;
   readonly lichessRedirectUri: string;
   readonly credentialEncryptionKey: Uint8Array;
+  readonly wechat?: { readonly appId: string; readonly appSecret: string };
   readonly stockfishPath: string;
   readonly dataDirectory: string;
   readonly puzzleDataPath?: string;
@@ -68,6 +62,8 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const agentFramework = readAgentFramework(env);
   const modelApiKey = env.MODEL_API_KEY;
   const openAiApiKey = env.OPENAI_API_KEY;
+  const wechat = env.WECHAT_APP_ID && env.WECHAT_APP_SECRET
+    ? { appId: env.WECHAT_APP_ID, appSecret: env.WECHAT_APP_SECRET } : undefined;
   if (modelProvider === "openai" && !openAiApiKey) throw new Error("OPENAI_API_KEY is required when MODEL_PROVIDER=openai");
   if (modelProvider === "openai-compatible" && !modelApiKey) {
     throw new Error("MODEL_API_KEY is required when MODEL_PROVIDER=openai-compatible");
@@ -80,6 +76,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     port,
     appToken: required(env, "APP_TOKEN"),
     appUserId: required(env, "APP_USER_ID") as UserId,
+    localSessionEnabled: env.LOCAL_SESSION_ENABLED === "true",
     agentFramework,
     modelProvider,
     modelName: env.MODEL_NAME ?? defaultModelName(modelProvider),
@@ -89,6 +86,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     lichessClientId: required(env, "LICHESS_CLIENT_ID"),
     lichessRedirectUri: required(env, "LICHESS_REDIRECT_URI"),
     credentialEncryptionKey: key,
+    ...(wechat === undefined ? {} : { wechat }),
     stockfishPath: required(env, "STOCKFISH_PATH"),
     dataDirectory: resolve(env.DATA_DIR ?? "./data"),
     ...(env.PUZZLE_DATA_PATH === undefined ? {} : { puzzleDataPath: resolve(env.PUZZLE_DATA_PATH) }),
@@ -116,34 +114,26 @@ export async function createConfiguredApi(config: ServerConfig) {
   const puzzles = new PuzzleService(puzzleRepository, () => new Date(), state, puzzleProvider);
   await puzzles.initialize();
   const model: AgentModel = createAgentModel(config);
-  const policy = await readFile(new URL("../../../prompts/system.md", import.meta.url), "utf8");
-  const skills = await Promise.all(["game-control", "game-review", "puzzle-session"].map((name) =>
-    readFile(new URL(`../../../prompts/skills/${name}.md`, import.meta.url), "utf8")
-  ));
+  const policy = await readFile(new URL("../../../prompts/coach.md", import.meta.url), "utf8");
   const retriever = config.ragEnabled ? await createRetriever(config) : undefined;
-  const runner = new ConfiguredAgentRunner(
-    config.agentFramework,
-    model,
-    config.modelName,
-    config.modelBaseUrl,
-    credentials,
-    engine,
-    puzzles,
-    policy,
-    skills,
-    retriever,
-    config.ragTopK,
-    state,
-    {
-      write: async (record) => {
-        console.log(`${record.occurredAt} [tool] ${record.tool} ${record.success ? "ok" : `failed code=${record.errorCode ?? "unknown"} message=${record.errorMessage ?? "unknown"}`} request=${record.requestId}`);
-        await state.write(record);
-      }
-    },
-    config.agentTimeoutMs
-  );
+  const runner = new ChessCoach(config, model, policy, retriever, state);
+  const platforms = new Map<UserId, LichessPlatform>();
+  const reviewServices = new Map<UserId, GameReviewService>();
+  const platformFor = (userId: UserId) => {
+    const platform = platforms.get(userId) ?? new LichessPlatform({ credentials, userId });
+    platforms.set(userId, platform);
+    return platform;
+  };
+  const browserSessions = new BrowserSessions(config.credentialEncryptionKey, new URL(config.lichessRedirectUri).protocol === "https:");
+  const miniProgramSessions = config.wechat === undefined ? undefined
+    : new MiniProgramSessions(config.wechat.appId, config.wechat.appSecret, config.credentialEncryptionKey);
   const authenticator: Authenticator = {
-    authenticate: async (authorization) => authorization === `Bearer ${config.appToken}` ? config.appUserId : undefined
+    authenticate: async (authorization) => {
+      if (authorization === `Bearer ${config.appToken}`) return config.appUserId;
+      if (!authorization?.startsWith("Bearer ")) return undefined;
+      const token = authorization.slice(7);
+      return browserSessions.verify(token) ?? miniProgramSessions?.verify(token);
+    }
   };
   const oauth = new LichessOAuthCoordinator({
     clientId: config.lichessClientId,
@@ -154,10 +144,27 @@ export async function createConfiguredApi(config: ServerConfig) {
   const gameSync = new LichessGameSyncService(credentials);
   return createApi({
     authenticate: authenticator,
+    browserSessions,
+    ...(miniProgramSessions === undefined ? {} : { miniProgramSessions }),
+    chessComLinks: new ChessComLinks(state),
     agent: runner,
     lichessOAuth: oauth,
+    onLichessAccountChanged: (userId) => gameSync.disconnectUser(userId),
     eventStore: events,
     gameSync,
+    workflows: {
+      platform: platformFor,
+      reviews: (userId) => {
+        const reviews = reviewServices.get(userId) ?? new GameReviewService(platformFor(userId), engine, {}, state);
+        reviewServices.set(userId, reviews);
+        return reviews;
+      },
+      puzzles,
+      hasOngoingGames: async (userId) => {
+        if (await credentials.get(userId) === undefined) return false;
+        return platformFor(userId).hasOngoingGames();
+      }
+    },
     positionAnalyzer: {
       analyze: async (fen) => {
         const { jobId } = await engine.submit({ fen, depth: 18, multiPv: 1 });
@@ -183,7 +190,7 @@ export async function createConfiguredApi(config: ServerConfig) {
     puzzleMoves: {
       submitMove: (userId, puzzleId, move) => puzzles.submitMove(userId, puzzleId as PuzzleId, move)
     },
-    localSessionToken: config.appToken,
+    ...(config.localSessionEnabled ? { localSessionToken: config.appToken } : {}),
     connectionStatus: async (userId) => {
       const credential = await credentials.get(userId);
       return credential === undefined ? { lichessConnected: false } : { lichessConnected: true, username: credential.username };
@@ -194,7 +201,7 @@ export async function createConfiguredApi(config: ServerConfig) {
 }
 
 class LichessGameSyncService implements GameSyncService {
-  readonly #watchers = new Map<string, AbortController>();
+  readonly #watchers = new Map<string, { readonly userId: UserId; readonly controller: AbortController }>();
 
   constructor(private readonly credentials: EncryptedLichessCredentialStore) {}
 
@@ -202,17 +209,34 @@ class LichessGameSyncService implements GameSyncService {
     const key = `${sessionId}:${gameId}`;
     if (this.#watchers.has(key)) return;
     const controller = new AbortController();
-    this.#watchers.set(key, controller);
+    const watcher = { userId, controller };
+    this.#watchers.set(key, watcher);
     const platform = new LichessPlatform({ credentials: this.credentials, userId });
     void this.#run(platform, sessionId, gameId, events, controller.signal)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) console.error("Lichess game synchronization failed", error);
       })
-      .finally(() => this.#watchers.delete(key));
+      .finally(() => {
+        if (this.#watchers.get(key) === watcher) this.#watchers.delete(key);
+      });
+  }
+
+  stop(sessionId: SessionId, gameId: string): void {
+    const key = `${sessionId}:${gameId}`;
+    this.#watchers.get(key)?.controller.abort();
+    this.#watchers.delete(key);
+  }
+
+  disconnectUser(userId: UserId): void {
+    for (const [key, watcher] of this.#watchers) {
+      if (watcher.userId !== userId) continue;
+      watcher.controller.abort();
+      this.#watchers.delete(key);
+    }
   }
 
   async close(): Promise<void> {
-    for (const controller of this.#watchers.values()) controller.abort();
+    for (const { controller } of this.#watchers.values()) controller.abort();
     this.#watchers.clear();
   }
 
@@ -227,7 +251,9 @@ class LichessGameSyncService implements GameSyncService {
             fen: update.fen,
             ...(update.lastMove === undefined ? {} : { lastMove: update.lastMove }),
             moves: update.moves,
-            status: update.status
+            status: update.status,
+            ...(update.drawOffer === undefined ? {} : { drawOffer: update.drawOffer }),
+            ...(update.status === "started" ? { legalMoves: new ChessRules(update.fen).legalMoves().map(({ uci }) => uci) } : {})
           });
           if (update.whiteMs !== undefined && update.blackMs !== undefined) {
             events.publish(sessionId, "game.clock_changed", {
@@ -248,143 +274,17 @@ class LichessGameSyncService implements GameSyncService {
         console.error("Lichess stream disconnected; reconnecting", error);
       }
       await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, retryMs);
-        signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+        const finish = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, retryMs);
+        signal.addEventListener("abort", finish, { once: true });
       });
       retryMs = Math.min(retryMs * 2, 30_000);
     }
   }
-}
-
-class ConfiguredAgentRunner implements AgentRunner {
-  readonly #sessions = new Map<SessionId, AgentSession>();
-  readonly #history = new Map<SessionId, AgentMessage[]>();
-  readonly #reviews = new Map<UserId, GameReviewService>();
-  readonly #reviewWatchers = new Map<string, AbortController>();
-
-  constructor(
-    private readonly agentFramework: ServerConfig["agentFramework"],
-    private readonly model: AgentModel,
-    private readonly modelName: string,
-    private readonly modelBaseUrl: string,
-    private readonly credentials: EncryptedLichessCredentialStore,
-    private readonly engine: StockfishAnalysisService,
-    private readonly puzzles: PuzzleService,
-    private readonly policy: string,
-    private readonly skills: readonly string[],
-    private readonly retriever: RagRetriever | undefined,
-    private readonly retrievalLimit: number,
-    private readonly state: AgentStateRepository & ReviewArtifactRepository,
-    private readonly audit: AuditSink,
-    private readonly timeoutMs: number
-  ) {}
-
-  async run(request: AgentRunRequest): Promise<AgentRunResult> {
-    const platform = new LichessPlatform({ credentials: this.credentials, userId: request.userId });
-    const reviews = this.#reviews.get(request.userId) ?? new GameReviewService(platform, this.engine, {}, this.state);
-    this.#reviews.set(request.userId, reviews);
-    const stored = await this.state.load(request.userId, request.sessionId);
-    const session = this.#sessions.get(request.sessionId) ?? stored?.session ?? { id: request.sessionId, mode: "idle" as const };
-    const tools = new AgentToolExecutor({
-      requestId: request.requestId,
-      userId: request.userId,
-      session,
-      platform,
-      reviews,
-      puzzles: this.puzzles,
-      audit: this.audit
-    });
-    const runtime = this.agentFramework === "langchain"
-      ? new LangChainAgentRuntime(tools, new MemoryTraceSink(), {
-          systemPolicy: this.policy,
-          skills: this.skills,
-          ...(this.retriever === undefined ? {} : { retriever: this.retriever }),
-          retrievalLimit: this.retrievalLimit,
-          timeoutMs: this.timeoutMs,
-          model: this.modelName,
-          baseUrl: this.modelBaseUrl,
-          contextLength: 8_192
-        })
-      : new AgentRuntime(this.model, tools, new MemoryTraceSink(), {
-          systemPolicy: this.policy,
-          skills: this.skills,
-          ...(this.retriever === undefined ? {} : { retriever: this.retriever }),
-          retrievalLimit: this.retrievalLimit,
-          timeoutMs: this.timeoutMs
-        });
-    const result = await runtime.run(request.message, compactConversationHistory(this.#history.get(request.sessionId) ?? stored?.history ?? []));
-    const history = compactConversationHistory([...(this.#history.get(request.sessionId) ?? stored?.history ?? []), ...result.messages]);
-    const updatedSession = updateSession(session, result);
-    this.#history.set(request.sessionId, history);
-    this.#sessions.set(request.sessionId, updatedSession);
-    await this.state.save(request.userId, { session: updatedSession, history });
-    return result;
-  }
-
-  watchReview(userId: UserId, sessionId: SessionId, rawJobId: string, events: SessionEventStore): void {
-    const key = `${sessionId}:${rawJobId}`;
-    if (this.#reviewWatchers.has(key)) return;
-    const reviews = this.#reviews.get(userId);
-    if (reviews === undefined) return;
-    const controller = new AbortController();
-    this.#reviewWatchers.set(key, controller);
-    void this.#pollReview(reviews, rawJobId as JobId, sessionId, events, controller.signal)
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) console.error("Review progress synchronization failed", error);
-      })
-      .finally(() => this.#reviewWatchers.delete(key));
-  }
-
-  async close(): Promise<void> {
-    for (const controller of this.#reviewWatchers.values()) controller.abort();
-    this.#reviewWatchers.clear();
-  }
-
-  async #pollReview(reviews: GameReviewService, jobId: JobId, sessionId: SessionId, events: SessionEventStore, signal: AbortSignal): Promise<void> {
-    let lastProgress = -1;
-    while (!signal.aborted) {
-      const job = await reviews.getJob(jobId);
-      if (job.progress !== lastProgress) {
-        lastProgress = job.progress;
-        events.publish(sessionId, "analysis.progress", { jobId, progress: job.progress });
-      }
-      if (job.status === "succeeded" && job.result !== undefined) {
-        this.#publishCompletedReview(jobId, job.result, sessionId, events);
-        return;
-      }
-      if (job.status === "failed") {
-        events.publish(sessionId, "analysis.failed", { jobId, message: job.error?.message ?? "Review failed" });
-        return;
-      }
-      await abortableDelay(500, signal);
-    }
-  }
-
-  #publishCompletedReview(jobId: JobId, review: ReviewArtifact, sessionId: SessionId, events: SessionEventStore): void {
-    events.publish(sessionId, "analysis.completed", { jobId, reviewId: review.id });
-    events.publish(sessionId, "review.completed", {
-      reviewId: review.id,
-      gameId: review.gameId,
-      criticalMoments: review.criticalMoments,
-      positions: review.positions
-    });
-  }
-}
-
-function compactConversationHistory(history: readonly AgentMessage[]): AgentMessage[] {
-  return history
-    .filter((message) => {
-      if (message.role === "system" || message.role === "tool") return false;
-      if (message.role === "assistant" && message.toolCalls !== undefined) return false;
-      return message.content.trim().length > 0;
-    })
-    .slice(-24)
-    .map((message) => ({ ...message, content: truncateHistoryContent(message.content) }));
-}
-
-function truncateHistoryContent(content: string): string {
-  const limit = 4_000;
-  return content.length <= limit ? content : `${content.slice(0, limit)}\n[truncated]`;
 }
 
 interface PuzzleCredentialReader {
@@ -468,43 +368,6 @@ function lichessPuzzleAngle(theme: string | undefined): string | undefined {
   }
   if (normalized === "mate") return "mateIn2";
   return undefined;
-}
-
-function abortableDelay(milliseconds: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, milliseconds);
-    signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-  });
-}
-
-function updateSession(current: AgentSession, result: AgentRunResult): AgentSession {
-  let next = current;
-  for (const message of result.messages) {
-    if (message.role !== "tool") continue;
-    try {
-      const parsed = JSON.parse(message.content) as { ok?: boolean; value?: Record<string, unknown> };
-      if (!parsed.ok || parsed.value === undefined) continue;
-      const game = parsed.value.game;
-      if (typeof game === "object" && game !== null && typeof (game as Record<string, unknown>).id === "string") {
-        next = {
-          id: current.id,
-          mode: (game as Record<string, unknown>).status === "started" ? "playing" : "idle",
-          activeGameId: (game as Record<string, unknown>).id as never
-        };
-      } else if (typeof parsed.value.puzzleId === "string") {
-        next = {
-          id: current.id,
-          mode: "puzzle",
-          activePuzzleId: parsed.value.puzzleId as PuzzleId,
-          ...(current.activeGameId === undefined ? {} : { activeGameId: current.activeGameId })
-        };
-      }
-    } catch {
-      // Ignore malformed internal trace data when deriving convenience session state.
-    }
-  }
-  return next;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {

@@ -33,7 +33,7 @@ describe("API", () => {
     });
     const login = await app.inject({ method: "POST", url: "/v1/local/session" });
     expect(login.headers["set-cookie"]).toContain("HttpOnly");
-    expect(login.headers["set-cookie"]).toContain("SameSite=Strict");
+    expect(login.headers["set-cookie"]).toContain("SameSite=Lax");
     const status = await app.inject({ method: "GET", url: "/v1/connection", headers: { cookie: "chess_agent_session=local-secret" } });
     expect(status.json()).toEqual({ lichessConnected: true, username: "Alice" });
     await app.close();

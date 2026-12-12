@@ -33,7 +33,7 @@ export class LangChainAgentRuntime {
   readonly #contextLength: number;
 
   constructor(
-    private readonly tools: AgentToolExecutor,
+    private readonly tools: AgentToolExecutor | undefined,
     private readonly trace: TraceSink,
     private readonly options: LangChainAgentRuntimeOptions
   ) {
@@ -53,7 +53,7 @@ export class LangChainAgentRuntime {
     try {
       const retrieved = await retrieveContext(this.options.retriever, userMessage, this.options.retrievalLimit ?? 4, controller.signal);
       const prompt = assembleInstructions(this.options.systemPolicy, this.options.skills ?? [], retrieved);
-      const langChainTools = createLangChainTools(this.tools, {
+      const langChainTools = this.tools === undefined ? [] : createLangChainTools(this.tools, {
         onToolStart: async (call) => {
           toolCalls.push(call);
           await this.trace.write({ type: "tool.started", step: toolCalls.length, toolCallId: call.id, toolName: call.name });

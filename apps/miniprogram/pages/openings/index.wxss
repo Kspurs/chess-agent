@@ -1,0 +1,7 @@
+page { background: #f5f3ea; color: #192920; font-family: system-ui, sans-serif; }
+.openings { max-width: 440px; margin: 0 auto; padding: 18px; }
+.lesson-picker { padding: 14px; background: #dce9ab; border-radius: 12px; font-size: 19px; font-weight: 700; }
+.lesson-note { font-size: 14px; line-height: 1.6; margin: 12px 0 16px; }
+.move-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 0; }
+.move-controls button { margin: 0; font-size: 14px; }
+.move-controls text { font-size: 13px; }

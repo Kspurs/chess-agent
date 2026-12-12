@@ -30,15 +30,17 @@ export class OpenAIResponsesModel implements AgentModel {
     const response = await this.#client.responses.create({
       model: this.#model,
       input: toResponseInput(messages),
-      tools: tools.map<Tool>((tool) => ({
-        type: "function",
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.inputSchema,
-        strict: true
-      })),
-      tool_choice: "auto",
-      parallel_tool_calls: false,
+      ...(tools.length === 0 ? {} : {
+        tools: tools.map<Tool>((tool) => ({
+          type: "function",
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.inputSchema,
+          strict: true
+        })),
+        tool_choice: "auto" as const,
+        parallel_tool_calls: false,
+      }),
       reasoning: { effort: this.#reasoningEffort }
     }, { signal });
 

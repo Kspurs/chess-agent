@@ -1,10 +1,46 @@
 {
-  "pages": ["pages/news/index"],
+  "pages": [
+    "pages/news/index",
+    "pages/play/index",
+    "pages/puzzles/index",
+    "pages/openings/index",
+    "pages/account/index",
+    "pages/game/index",
+    "pages/review/index",
+    "pages/coach/index"
+  ],
   "window": {
     "navigationBarTitleText": "Chess Agent",
     "navigationBarBackgroundColor": "#17241e",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#f5f3ea",
     "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#556754",
+    "selectedColor": "#21462f",
+    "backgroundColor": "#fffdf5",
+    "list": [
+      {
+        "pagePath": "pages/news/index",
+        "text": "资讯"
+      },
+      {
+        "pagePath": "pages/play/index",
+        "text": "对弈"
+      },
+      {
+        "pagePath": "pages/puzzles/index",
+        "text": "刷题"
+      },
+      {
+        "pagePath": "pages/openings/index",
+        "text": "开局"
+      },
+      {
+        "pagePath": "pages/account/index",
+        "text": "账号"
+      }
+    ]
   }
 }

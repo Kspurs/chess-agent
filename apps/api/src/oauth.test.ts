@@ -22,11 +22,13 @@ describe("LichessOAuthCoordinator", () => {
         return calls === 1 ? Response.json({ access_token: "token_1" }) : Response.json({ username: "Alice" });
       }
     });
-    const authorizationUrl = new URL(oauth.start("user_1" as UserId));
+    const owner = "user_1" as UserId;
+    const authorizationUrl = new URL(oauth.start(owner));
     const state = authorizationUrl.searchParams.get("state") as string;
-    await expect(oauth.complete("code_1", state)).resolves.toMatchObject({ userId: "user_1" });
-    expect(saved.get("user_1" as UserId)).toEqual({ username: "Alice", accessToken: "token_1" });
-    await expect(oauth.complete("code_1", state)).rejects.toThrow("invalid or expired");
+    await expect(oauth.complete("user_2" as UserId, "code_1", state)).rejects.toThrow("invalid or expired");
+    await expect(oauth.complete(owner, "code_1", state)).resolves.toBeUndefined();
+    expect(saved.get(owner)).toEqual({ username: "Alice", accessToken: "token_1" });
+    await expect(oauth.complete(owner, "code_1", state)).rejects.toThrow("invalid or expired");
   });
 });
 

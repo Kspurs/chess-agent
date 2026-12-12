@@ -6,14 +6,14 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const root = new URL("..", import.meta.url).pathname;
 const apiUrl = process.env.CHESS_AGENT_API_URL ?? "http://127.0.0.1:3000";
-const pnpm = process.env.PNPM ?? "/Users/liangjiachen/.nvm/versions/node/v25.8.0/bin/pnpm";
+const pnpm = process.env.PNPM ?? "pnpm";
 const modelBaseUrl = process.env.MODEL_BASE_URL ?? "http://127.0.0.1:11434";
 const modelName = process.env.MODEL_NAME ?? "qwen3:4b";
 const stockfishPath = process.env.STOCKFISH_PATH ?? "/opt/homebrew/bin/stockfish";
 const shouldStartApi = process.env.HARNESS_START_API !== "false";
 const shouldBuild = process.env.HARNESS_BUILD !== "false";
 const shouldRunAgent = process.env.HARNESS_AGENT_REQUEST !== "false";
-const agentPrompt = process.env.HARNESS_AGENT_PROMPT ?? "What can you help me do in this chess app? Reply briefly.";
+const agentPrompt = process.env.HARNESS_AGENT_PROMPT ?? "Why does early castling help protect the king? Reply briefly.";
 
 const children = [];
 
@@ -31,7 +31,7 @@ try {
   if (shouldBuild) await run(pnpm, ["build"], { cwd: root, env: { ...process.env, CI: "true" } });
   await checkRagRetrieval();
   await checkStockfish();
-  await checkOllama();
+  if (shouldRunAgent) await checkOllama();
 
   if (!(await health())) {
     if (!shouldStartApi) throw new Error(`API is not healthy at ${apiUrl} and HARNESS_START_API=false`);
@@ -41,6 +41,7 @@ try {
 
   const cookie = await createLocalSession();
   await checkConnection(cookie);
+  await checkProductEndpoints(cookie);
   if (shouldRunAgent) await checkAgentRun(cookie);
   ok("harness completed");
 } finally {
@@ -112,11 +113,13 @@ async function startApi() {
 }
 
 async function createLocalSession() {
-  const response = await fetch(new URL("/v1/local/session", apiUrl), { method: "POST", signal: AbortSignal.timeout(10_000) });
-  assert(response.ok, `local session failed: ${response.status}`);
+  const response = await fetch(new URL("/v1/session", apiUrl), {
+    method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(10_000)
+  });
+  assert(response.ok, `browser session failed: ${response.status}`);
   const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
-  assert(cookie !== undefined && cookie.length > 0, "local session did not return a cookie");
-  ok("local session ready");
+  assert(cookie !== undefined && cookie.length > 0, "browser session did not return a cookie");
+  ok("browser session ready");
   return cookie;
 }
 
@@ -130,6 +133,17 @@ async function checkConnection(cookie) {
   ok(`connection status: ${body.lichessConnected ? body.username ?? "connected" : "not connected"}`);
 }
 
+async function checkProductEndpoints(cookie) {
+  const catalog = await fetch(new URL("/v1/openings", apiUrl), { signal: AbortSignal.timeout(5_000) });
+  assert(catalog.ok && (await catalog.json()).items.length > 0, "opening catalog is unavailable");
+  const profile = await fetch(new URL("/v1/puzzles/profile", apiUrl), {
+    headers: { cookie },
+    signal: AbortSignal.timeout(5_000)
+  });
+  assert(profile.ok && Number.isFinite((await profile.json()).rating), "puzzle profile is unavailable");
+  ok("opening catalog and puzzle profile ready");
+}
+
 async function checkAgentRun(cookie) {
   const response = await fetch(new URL("/v1/agent/runs", apiUrl), {
     method: "POST",
@@ -140,7 +154,8 @@ async function checkAgentRun(cookie) {
   assert(response.ok, `agent run failed: ${response.status}`);
   const body = await response.json();
   assert(typeof body.result?.message === "string" && body.result.message.length > 0, "agent returned no message");
-  ok(`agent run: steps=${body.result.steps} message="${body.result.message.slice(0, 120).replace(/\s+/g, " ")}"`);
+  assert(body.result.actions?.length === 0, "coach returned unexpected UI actions");
+  ok(`coach answer: steps=${body.result.steps} message="${body.result.message.slice(0, 120).replace(/\s+/g, " ")}"`);
 }
 
 async function waitFor(label, fn, timeoutMs) {

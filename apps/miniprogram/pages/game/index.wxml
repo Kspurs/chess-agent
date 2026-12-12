@@ -1,0 +1,32 @@
+<view class="screen">
+  <view wx:if="{{!game}}" class="panel caption">{{error || '正在加载对局…'}}
+    <button wx:if="{{error}}" class="action" bindtap="open">重试</button>
+  </view>
+  <block wx:else>
+    <view class="row">
+      <text class="section-heading">{{game.label}}</text>
+      <text class="caption">{{finished ? game.result : game.id}}</text>
+    </view>
+    <view wx:if="{{whiteTime}}" class="row caption"><text>白方 {{whiteTime}}</text><text>黑方 {{blackTime}}</text></view>
+    <chess-board fen="{{fen}}" orientation="{{orientation}}" legal-moves="{{busy || finished ? [] : legalMoves}}" last-move="{{lastMove}}" bind:move="move" />
+    <view wx:if="{{error || syncError}}" class="caption danger-text">{{error || syncError}}</view>
+    <view wx:if="{{game.status === 'created'}}" class="actions">
+      <button class="action" disabled="{{busy}}" data-action="cancel" bindtap="action">撤销挑战</button>
+    </view>
+    <view wx:if="{{game.status === 'started' && game.variant === 'standard'}}" class="actions">
+      <button class="action" disabled="{{busy}}" data-action="resign" bindtap="action">认输</button>
+      <button wx:if="{{game.count < 2}}" class="action" disabled="{{busy}}" data-action="abort" bindtap="action">取消对局</button>
+      <button wx:if="{{game.mode === 'human' && !offerFromOpponent}}" class="action" disabled="{{busy}}" data-action="offer-draw" bindtap="action">提和</button>
+      <block wx:if="{{offerFromOpponent}}">
+        <button class="action primary" disabled="{{busy}}" data-action="accept-draw" bindtap="action">接受和棋</button>
+        <button class="action" disabled="{{busy}}" data-action="decline-draw" bindtap="action">拒绝和棋</button>
+      </block>
+    </view>
+    <view wx:if="{{finished}}" class="actions">
+      <button wx:if="{{game.count && game.variant === 'standard'}}" class="action primary" bindtap="openReview">复盘</button>
+      <button wx:if="{{game.count}}" class="action" disabled="{{busy}}" bindtap="copyPgn">复制 PGN</button>
+      <button wx:if="{{game.count && game.mode === 'human'}}" class="action" disabled="{{busy}}" bindtap="rematch">邀请 5+3 再战</button>
+    </view>
+    <view wx:if="{{game.variant !== 'standard'}}" class="caption">此对局是 {{game.variant}} 变体。标准棋棋盘操作适用于标准对局。</view>
+  </block>
+</view>

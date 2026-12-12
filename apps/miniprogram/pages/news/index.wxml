@@ -8,22 +8,32 @@
 </view>
 
 <view class="feed">
+  <navigator class="opening-entry" url="/pages/openings/index" open-type="switchTab">开局学习 ›</navigator>
+  <view class="search">
+    <input class="search-input" placeholder="搜索资讯标题" aria-label="搜索资讯标题"
+      value="{{query}}" bindinput="search" confirm-type="search" />
+    <button wx:if="{{query}}" class="clear-search" bindtap="clearSearch">清除</button>
+  </view>
   <view class="toolbar">
     <view class="filters">
       <button wx:for="{{filters}}" wx:key="*this"
         class="filter {{filter === item ? 'selected' : ''}}"
         data-source="{{item}}" bindtap="selectFilter">{{item}}</button>
     </view>
-    <button class="refresh" bindtap="refresh" disabled="{{loading}}">{{loading ? '更新中…' : '刷新'}}</button>
+    <button class="refresh" bindtap="refresh" disabled="{{loading}}">{{loading ? '更新中…' : refreshFailed ? '重试' : '刷新'}}</button>
   </view>
-  <view class="status">{{status}}</view>
+  <view class="status" aria-live="polite">{{status}}</view>
 
   <view wx:if="{{featured}}" class="featured">
     <view class="story-meta">{{featured.source}} · {{featured.date}}</view>
     <view class="featured-title">{{featured.title}}</view>
     <button class="featured-link" data-url="{{featured.url}}" bindtap="copyArticle">复制原文链接 ↗</button>
   </view>
-  <view wx:else class="empty">该来源暂无资讯，试试切换来源或刷新。</view>
+  <view wx:else class="empty">
+    <text wx:if="{{query}}">当前来源中没有匹配的标题。</text>
+    <text wx:elif="{{loading}}">正在更新资讯…</text>
+    <text wx:else>该来源暂无资讯，试试切换来源或刷新。</text>
+  </view>
 
   <view wx:if="{{stories.length}}" class="stories">
     <view class="section-title">更多资讯</view>

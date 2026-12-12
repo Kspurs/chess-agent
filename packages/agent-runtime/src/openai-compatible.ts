@@ -24,16 +24,18 @@ export class OpenAICompatibleChatModel implements AgentModel {
     const response = await this.#client.chat.completions.create({
       model: this.#model,
       messages: toChatMessages(messages),
-      tools: tools.map<ChatCompletionTool>((tool) => ({
-        type: "function",
-        function: {
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.inputSchema
-        }
-      })),
-      tool_choice: "auto",
-      parallel_tool_calls: false,
+      ...(tools.length === 0 ? {} : {
+        tools: tools.map<ChatCompletionTool>((tool) => ({
+          type: "function",
+          function: {
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.inputSchema
+          }
+        })),
+        tool_choice: "auto" as const,
+        parallel_tool_calls: false,
+      }),
       temperature: 0.2
     }, { signal });
 

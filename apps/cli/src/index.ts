@@ -30,8 +30,13 @@ export class ChessAgentClient {
 
   async connect(): Promise<{ readonly lichessConnected: boolean; readonly username?: string }> {
     if (this.token === undefined) {
-      const login = await this.request(`${this.baseUrl}/v1/local/session`, { method: "POST" });
-      if (!login.ok) throw new Error(`Could not create local session: ${await errorMessage(login)}`);
+      let login = await this.request(`${this.baseUrl}/v1/local/session`, { method: "POST" });
+      if (login.status === 503) {
+        login = await this.request(`${this.baseUrl}/v1/session`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: "{}"
+        });
+      }
+      if (!login.ok) throw new Error(`Could not create session: ${await errorMessage(login)}`);
       this.#cookie = login.headers.get("set-cookie")?.split(";", 1)[0];
     }
     const response = await this.request(`${this.baseUrl}/v1/connection`, { headers: this.#headers() });
@@ -80,7 +85,7 @@ export async function runCli(options: CliOptions = {}): Promise<void> {
   const connection = await client.connect();
   const prompt = createInterface({ input: options.input ?? stdin, output, terminal: Boolean((output as { isTTY?: boolean }).isTTY) });
   output.write(`Chess Agent CLI — ${connection.lichessConnected ? `Lichess: ${connection.username ?? "connected"}` : "Lichess not connected"}\n`);
-  output.write("Type /help for commands.\n");
+  output.write("Ask a chess question or type /help for commands.\n");
   try {
     for (;;) {
       const message = (await prompt.question("you> ")).trim();
