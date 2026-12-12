@@ -54,11 +54,17 @@ export interface ReviewServiceOptions {
   readonly now?: () => Date;
 }
 
+export interface StoredReviewJob {
+  readonly owner: UserId;
+  readonly job: Job<ReviewArtifact>;
+  readonly gameId?: GameId;
+}
+
 export interface ReviewArtifactRepository {
   getReview(id: string): Promise<ReviewArtifact | undefined>;
   saveReview(value: ReviewArtifact): Promise<void>;
-  getReviewJob?(id: string): Promise<{ readonly owner: UserId; readonly job: Job<ReviewArtifact> } | undefined>;
-  saveReviewJob?(id: string, owner: UserId, job: Job<ReviewArtifact>): Promise<void>;
+  getReviewJob?(id: string): Promise<StoredReviewJob | undefined>;
+  saveReviewJob?(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void>;
 }
 
 export class GameReviewService {
@@ -86,8 +92,7 @@ export class GameReviewService {
 
   async startReview(gameId: GameId, requestedBy: UserId): Promise<{ readonly jobId: JobId }> {
     const jobId = randomUUID() as JobId;
-    await this.#setJob(jobId, requestedBy, { id: jobId, status: "queued", progress: 0 });
-    this.#owners.set(jobId, requestedBy);
+    await this.#setJob(jobId, requestedBy, { id: jobId, status: "queued", progress: 0 }, gameId);
     void this.#run(jobId, gameId, requestedBy);
     return { jobId };
   }
@@ -98,14 +103,13 @@ export class GameReviewService {
       if (requestedBy !== undefined && persisted.owner !== requestedBy) {
         throw new ReviewServiceError("FORBIDDEN", "User cannot access this review job");
       }
-      if (persisted.job.status === "queued" || persisted.job.status === "running") {
+      this.restoreJob(persisted);
+      if (!persisted.gameId && (persisted.job.status === "queued" || persisted.job.status === "running")) {
+        // Jobs created before game IDs were persisted cannot be reconstructed.
         await this.#setJob(jobId, persisted.owner, {
           id: jobId, status: "failed", progress: 100,
           error: { code: "INTERNAL", message: "Review was interrupted. Start a new review to retry.", retryable: true }
         });
-      } else {
-        this.#jobs.set(jobId, persisted.job);
-        this.#owners.set(jobId, persisted.owner);
       }
     }
     const job = this.#jobs.get(jobId);
@@ -114,15 +118,25 @@ export class GameReviewService {
     return job;
   }
 
+  restoreJob({ job, owner, gameId }: StoredReviewJob): void {
+    if (this.#jobs.has(job.id)) return;
+    this.#jobs.set(job.id, job);
+    this.#owners.set(job.id, owner);
+    if (gameId && (job.status === "queued" || job.status === "running")) {
+      // Recheck ownership and replay against the engine's persistent analysis cache.
+      void this.#run(job.id, gameId, owner, job.progress);
+    }
+  }
+
   async getReview(reviewId: ReviewId): Promise<ReviewArtifact> {
     const review = this.#reviews.get(reviewId) ?? await this.repository?.getReview(reviewId);
     if (review === undefined) throw new ReviewServiceError("NOT_FOUND", "Review was not found");
     return review;
   }
 
-  async #run(jobId: JobId, gameId: GameId, requestedBy: UserId): Promise<void> {
-    await this.#setJob(jobId, requestedBy, { id: jobId, status: "running", progress: 5 });
+  async #run(jobId: JobId, gameId: GameId, requestedBy: UserId, previousProgress = 0): Promise<void> {
     try {
+      await this.#setJob(jobId, requestedBy, { id: jobId, status: "running", progress: Math.max(5, previousProgress) }, gameId);
       const { game } = await this.platform.getGame(gameId);
       assertReviewable(game, requestedBy);
       validatePgn(await this.platform.exportPgn(gameId));
@@ -134,8 +148,8 @@ export class GameReviewService {
         await this.#setJob(jobId, requestedBy, {
           id: jobId,
           status: "running",
-          progress: Math.min(95, 5 + Math.round(((index + 1) / positions.length) * 85))
-        });
+          progress: Math.max(previousProgress, 5 + Math.round(((index + 1) / positions.length) * 85))
+        }, gameId);
       }
       const reviewId = randomUUID() as ReviewId;
       const artifact: ReviewArtifact = {
@@ -174,10 +188,10 @@ export class GameReviewService {
     }
   }
 
-  async #setJob(jobId: JobId, owner: UserId, job: Job<ReviewArtifact>): Promise<void> {
+  async #setJob(jobId: JobId, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void> {
     this.#jobs.set(jobId, job);
     this.#owners.set(jobId, owner);
-    await this.repository?.saveReviewJob?.(jobId, owner, job);
+    await this.repository?.saveReviewJob?.(jobId, owner, job, gameId);
   }
 
   async #waitForAnalysis(jobId: JobId): Promise<EngineAnalysis> {
@@ -252,6 +266,8 @@ function selectCriticalMoments(
 function scoreValue(score: EngineScore | undefined): number {
   if (score === undefined) return 0;
   if (score.type === "centipawn") return score.value;
+  // UCI mate 0 means that the side to move is already checkmated.
+  if (score.value === 0) return -100_000;
   return Math.sign(score.value) * (100_000 - Math.min(Math.abs(score.value), 1_000));
 }
 

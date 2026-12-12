@@ -1,18 +1,34 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import { PlayLobby } from "./PlayLobby.js";
+import { useEffect, useState } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
 import type { PlatformEvent, ReviewMomentEvent, ReviewPositionEvent } from "@chess-agent/event-protocol";
 import { Board, START_FEN } from "./Board.js";
 import { Coach } from "./Learning.js";
-import { requestJson, subscribeEvents, type GameView, type ReviewJob } from "./index.js";
+import { ApiError, requestJson, subscribeEvents, type GameView, type ReviewJob } from "./index.js";
 
 function live(status: string): boolean {
   return status === "started" || status === "created";
 }
 
-export function GameWorkspace({ connected, ready, reviewing }: {
+function storedReview(gameId: string): ReviewJob | undefined {
+  try {
+    const id = localStorage.getItem("chess-review-job-" + gameId);
+    if (id) return { id, status: "queued", progress: 0 };
+  } catch { /* Storage can be disabled. The current review remains usable. */ }
+}
+
+function rememberReview(gameId: string, jobId?: string) {
+  try {
+    const key = "chess-review-job-" + gameId;
+    if (jobId) localStorage.setItem(key, jobId);
+    else localStorage.removeItem(key);
+  } catch { /* Storage can be disabled. */ }
+}
+
+export function GameWorkspace({ connected, ready, playing, reviewing }: {
   readonly connected: boolean;
   readonly ready: boolean;
+  readonly playing: boolean;
   readonly reviewing: boolean;
 }) {
   const [game, setGame] = useState<GameView>();
@@ -20,11 +36,9 @@ export function GameWorkspace({ connected, ready, reviewing }: {
   const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const [streamLost, setStreamLost] = useState(false);
-  const [mode, setMode] = useState<"computer" | "human">("computer");
   const [color, setColor] = useState<"white" | "black">("white");
-  const [level, setLevel] = useState(3);
-  const [opponent, setOpponent] = useState("");
   const [flipped, setFlipped] = useState(false);
   const [job, setJob] = useState<ReviewJob>();
   const [ply, setPly] = useState<number>();
@@ -32,7 +46,6 @@ export function GameWorkspace({ connected, ready, reviewing }: {
   const [variation, setVariation] = useState(0);
   const [clockReceived, setClockReceived] = useState(0);
   const [now, setNow] = useState(Date.now());
-  const operation = useRef<{ body: string; id: string }>(undefined);
 
   useEffect(() => {
     if (!connected) return;
@@ -53,12 +66,12 @@ export function GameWorkspace({ connected, ready, reviewing }: {
     function applyEvent(event: PlatformEvent) {
       sequence = event.sequence;
       if (event.type === "board.position_changed") {
-        const { gameId, fen, status, moves } = event.payload;
+        const { gameId, fen, status, moves, drawOffer } = event.payload;
         setGame((current) => {
           if (current?.sessionId !== activeSession || current.id !== gameId || !live(current.status)) return current;
           const revision = moves?.length ?? current.revision;
           if (revision < current.revision) return current;
-          return { ...current, fen, revision, status: status ?? current.status, moves: moves ?? current.moves };
+          return { ...current, fen, revision, drawOffer: drawOffer ?? null, status: status ?? current.status, moves: moves ?? current.moves };
         });
       }
       if (event.type === "game.clock_changed") {
@@ -98,8 +111,9 @@ export function GameWorkspace({ connected, ready, reviewing }: {
 
   const jobId = job?.status === "queued" || job?.status === "running" ? job.id : undefined;
   useEffect(() => {
-    if (jobId === undefined) return;
+    if (jobId === undefined || !game?.id) return;
     const activeJob = jobId;
+    const gameId = game.id;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -111,17 +125,24 @@ export function GameWorkspace({ connected, ready, reviewing }: {
         if (next.status === "queued" || next.status === "running") timer = setTimeout(() => void poll(), 900);
       } catch (reason) {
         if (controller.signal.aborted) return;
+        if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
+          rememberReview(gameId);
+          setJob(undefined);
+          setError("The saved review is unavailable. Run a new review to continue.");
+          return;
+        }
         setError(reason instanceof Error ? reason.message : "Could not read review progress");
         timer = setTimeout(() => void poll(), 3500);
       }
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [jobId]);
+  }, [jobId, game?.id]);
 
   function openGame(next: GameView) {
+    setNotice("");
     setGame(next);
-    setJob(undefined);
+    setJob(live(next.status) ? undefined : storedReview(next.id));
     setPly(undefined);
     setMoment(undefined);
     setVariation(0);
@@ -134,23 +155,11 @@ export function GameWorkspace({ connected, ready, reviewing }: {
   async function task(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
+    setNotice("");
     setError("");
     try { await action(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Request failed"); }
     finally { setBusy(false); }
-  }
-
-  function start(event: FormEvent) {
-    event.preventDefault();
-    const options = { mode, color, opponentUsername: opponent.trim(), computerLevel: level };
-    const body = JSON.stringify(options);
-    if (operation.current?.body !== body) operation.current = { body, id: crypto.randomUUID() };
-    const operationId = operation.current.id;
-    void task(async () => {
-      const next = await requestJson<GameView>("/v1/games", { ...options, operationId });
-      operation.current = undefined;
-      openGame(next);
-    });
   }
 
   const path = game === undefined ? "" : `/v1/games/${encodeURIComponent(game.id)}`;
@@ -207,12 +216,30 @@ export function GameWorkspace({ connected, ready, reviewing }: {
         <button onClick={() => setFlipped(!flipped)}>Flip board</button>
         {!reviewing && game.status === "created" && <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "cancel" }))}>Cancel challenge</button>}
         {!reviewing && game.status === "started" && <>
-          {game.mode === "human" && <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "offer-draw", revision: game.revision }))}>Offer / accept draw</button>}
+          {game.moves.length < 2 && <button disabled={busy} onClick={() => {
+            if (window.confirm("Abort this game?")) void task(() => changeGame("actions", { action: "abort", revision: game.revision }));
+          }}>Abort game</button>}
+          {game.mode === "human" && (game.drawOffer && game.drawOffer !== game.orientation ? <>
+            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "accept-draw", revision: game.revision }))}>Accept draw</button>
+            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "decline-draw", revision: game.revision }))}>Decline draw</button>
+          </> : <button disabled={busy || game.drawOffer === game.orientation} onClick={() => void task(() => changeGame("actions", { action: "offer-draw", revision: game.revision }))}>Offer draw</button>)}
           <button className="danger" disabled={busy} onClick={() => {
             if (window.confirm("Resign this game?")) void task(() => changeGame("actions", { action: "resign", revision: game.revision }));
           }}>Resign</button>
         </>}
+        {completed && <>
+          <button disabled={busy} onClick={() => void task(async () => {
+            const { pgn } = await requestJson<{ pgn: string }>(path + "/pgn");
+            await navigator.clipboard.writeText(pgn);
+            setNotice("PGN copied.");
+          })}>Copy PGN</button>
+          {game.mode === "human" && <button disabled={busy} onClick={() => void task(async () => {
+            await requestJson(path + "/rematch", {});
+            setNotice("5+3 rematch invitation sent.");
+          })}>Invite to 5+3 rematch</button>}
+        </>}
       </div>}
+      {notice && <p role="status">{notice}</p>}
       {game && <p className="feature-status" role="status">{game.status === "created" ? "Waiting for the opponent to accept the challenge." : `Game ${game.id} · ${game.status}${live(game.status) ? "" : ` · ${game.result}`}`}</p>}
       {streamLost && game && live(game.status) && <p role="status">Reconnecting to game updates…</p>}
       {game && game.moves.length > 0 && <div className="move-history" aria-label="Move history">
@@ -229,23 +256,14 @@ export function GameWorkspace({ connected, ready, reviewing }: {
     <div className="feature-panel">
       <h1>{reviewing ? "Game review" : "Play on Lichess"}</h1>
       {!connected && <p><a href="#accounts">Connect Lichess</a> to play or review your games.</p>}
-      {!reviewing && connected && <form className="feature-form" onSubmit={start}>
-        <label>Opponent<select value={mode} onChange={(event) => setMode(event.target.value === "human" ? "human" : "computer")}>
-          <option value="computer">Lichess computer</option><option value="human">Lichess player</option>
-        </select></label>
-        <label>Color<select value={color} onChange={(event) => setColor(event.target.value === "black" ? "black" : "white")}>
-          <option value="white">White</option><option value="black">Black</option>
-        </select></label>
-        {mode === "computer"
-          ? <label>Computer level<select value={level} onChange={(event) => setLevel(Number(event.target.value))}>
-            {Array.from({ length: 8 }, (_, index) => <option key={index}>{index + 1}</option>)}
-          </select></label>
-          : <label>Lichess username<input value={opponent} maxLength={64} required onChange={(event) => setOpponent(event.target.value)} /></label>}
-        <button disabled={!ready || busy || Boolean(game && live(game.status))} type="submit">Start 5+3 game</button>
-      </form>}
+      {playing && connected && !live(game?.status ?? "") && <PlayLobby busy={busy || !ready} color={color}
+        setColor={setColor} task={task} openGame={openGame} />}
       {reviewing && game && live(game.status) && <p>Finish the current game or select a completed game below.</p>}
       {reviewing && completed && <div className="card-actions"><button disabled={busy || jobId !== undefined} onClick={() => void task(async () => {
         const { jobId: id } = await requestJson<{ jobId: string }>("/v1/reviews", { gameId: game.id });
+        setMoment(undefined);
+        setVariation(0);
+        rememberReview(game.id, id);
         setJob({ id, status: "queued", progress: 0 });
       })}>Run Stockfish review</button></div>}
       {reviewing && job && <section className="analysis-progress">
@@ -262,7 +280,7 @@ export function GameWorkspace({ connected, ready, reviewing }: {
             <small>{moveLabel(entry.fenBefore, entry.playedMove)} → {moveLabel(entry.fenBefore, entry.bestMove)}</small>
           </button>)}
         </div>
-        {position && <p>{position.perspective} to move · {position.score.type === "mate" ? `Mate ${position.score.value}` : `Evaluation ${(position.score.value / 100).toFixed(2)}`}</p>}
+        {position && variation === 0 && <p>{positionSummary(position)}</p>}
         {moment && <div className="card-actions variation-nav">
           <button disabled={variation === 0} onClick={() => setVariation(variation - 1)}>Previous</button>
           <span>{variation === 0 ? "Before the move" : `Best line ${variation}/${moment.bestLine.length}`}</span>
@@ -270,7 +288,8 @@ export function GameWorkspace({ connected, ready, reviewing }: {
         </div>}
       </section>}
       {reviewing && job?.status === "succeeded" && <Coach key={job.id} ready={ready}
-        context={{ jobId: job.id, ...(position ? { ply: position.ply } : {}) }} />}
+        context={{ jobId: job.id, ...(position ? { ply: position.ply } : {}),
+          ...(position && variation > 0 ? { variationStep: variation } : {}) }} />}
       {error && <p className="error" role="alert">{error}</p>}
       {connected && <section className="recent-games">
         <h2>Recent games</h2>
@@ -290,6 +309,14 @@ export function GameWorkspace({ connected, ready, reviewing }: {
   </section>;
 }
 
+function positionSummary({ perspective, score }: ReviewPositionEvent) {
+  if (score.type === "mate" && score.value === 0) {
+    return `Checkmate · ${perspective === "white" ? "Black" : "White"} wins`;
+  }
+  const evaluation = score.type === "mate" ? `Mate ${score.value}` : `Evaluation ${(score.value / 100).toFixed(2)}`;
+  return `${perspective} to move · ${evaluation}`;
+}
+
 function moveLabel(fen: string, move: string | undefined): string {
   if (move === undefined) return "—";
   try { return new ChessRules(fen).makeMove(move).san; }
@@ -301,9 +328,11 @@ function Evaluation({ position }: {
 }) {
   const { score, perspective } = position;
   const whiteScore = perspective === "white" ? score.value : -score.value;
-  const value = score.type === "mate" ? Math.sign(whiteScore) * 2000 : whiteScore;
+  const checkmate = score.type === "mate" && score.value === 0;
+  const value = checkmate ? (perspective === "white" ? -2000 : 2000)
+    : score.type === "mate" ? Math.sign(whiteScore) * 2000 : whiteScore;
   const blackShare = 50 - 50 * Math.tanh(value / 400);
-  const label = score.type === "mate" ? `M${whiteScore}` : `${whiteScore > 0 ? "+" : ""}${(whiteScore / 100).toFixed(2)}`;
+  const label = checkmate ? "#" : score.type === "mate" ? `M${whiteScore}` : `${whiteScore > 0 ? "+" : ""}${(whiteScore / 100).toFixed(2)}`;
   return <div className="evaluation-bar" aria-label={`Stockfish evaluation for White ${label}`}>
     <div className="evaluation-black" style={{ height: `${blackShare}%` }} />
     <strong>{label}</strong>

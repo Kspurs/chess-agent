@@ -1,32 +1,19 @@
 # Chess Agent 项目架构与面试指南
 
-> 基于 2026-08-06 当前工作区代码整理。本文区分“当前已实现”“可配置路径”和“目标架构”，面试时应以代码事实为准。
-
 ## 1. 项目定位
 
-Chess Agent 是一个本地优先的对话式国际象棋平台。用户通过自然语言完成创建对局、查询棋局、走子、认输、赛后复盘和战术训练。模型负责理解意图、选择类型化工具和解释结果；Lichess、`chess.js`、Stockfish 以及领域服务负责权威状态、合法性、计算、安全和副作用。
+Web 和微信小程序通过业务 API 提供新闻、开局学习、战术训练、Lichess 对弈与 Stockfish 复盘。CLI 支持教练问答，Tauri 承载 Web 界面。教练可以解释已完成复盘中的具体变化。用户的走子、挑战和刷题操作由应用直接调用业务接口。
 
-项目的核心设计不是“让大模型自己下棋”，而是把 LLM 作为一个不完全可信但擅长自然语言的决策组件：
-
-- 模型可以决定调用哪个工具；
-- 模型不能直接修改棋局、会话或持久化数据；
-- 模型不能用对话历史代替实时棋局状态；
-- 所有工具参数都要在执行层二次校验；
-- 棋规、引擎计算、用户授权和真人对局公平策略由确定性服务执行；
-- 工具成功之前，Agent 不能声称动作已经完成。
-
-一句话介绍：
-
-> 我使用 TypeScript Monorepo 构建了 Web、CLI、Tauri 和 Fastify API，通过 Ollama/Qwen3 与类型化工具调用实现自然语言任务编排，并把棋局状态、棋规、Stockfish 分析和公平策略下沉到可测试的确定性服务。
+[产品架构](product-architecture.md)列出当前接口和身份边界。[面试准备材料](interview-preparation-zh.md)提供当前演示顺序。本指南第 3 至 7 节保留早期工具调用原型的架构和实验记录。其中自然语言操控棋局的示例适用于独立工具实验。
 
 ## 2. 当前实现边界
 
 ### 已实现
 
-- Web、CLI、Tauri 桌面壳和 Fastify API；
+- Web、微信小程序、CLI、Tauri 桌面壳和 Fastify API。
 - 本地 Ollama/Qwen3，OpenAI Responses 和 OpenAI-compatible 模型适配；
 - 自研 Agent Runtime，以及可配置的 LangChain ReAct Runtime；
-- 14 个类型化工具；
+- 独立工具评测使用 14 个类型化工具。产品教练使用空工具列表。
 - Lichess OAuth PKCE、近期棋局、AI 对局、真人挑战、走子、和棋、认输、重赛；
 - SAN、UCI、FEN、PGN 解析及合法棋步校验；
 - Stockfish UCI、MultiPV、缓存、工作池、超时和结果解析；
@@ -52,9 +39,9 @@ Chess Agent 是一个本地优先的对话式国际象棋平台。用户通过�
 - “有界”应当用于描述 Stockfish 的 depth、MultiPV、线程、Hash、worker pool 和超时，而不是描述当前 Agent 循环；
 - RAG 是 BM25 风格词法检索，不是向量数据库；
 - 0.6B LoRA 完成端到端 smoke，但没有通过服务模型验收，不能声称微调效果优于 4B；
-- MCP、LangGraph checkpoint、分布式任务队列和生产级 tracing 尚未实现。
+- [Lichess MCP](../apps/lichess-mcp/README.md) 已作为独立服务实现。主业务仍使用单机持久化和复盘恢复，分布式任务队列和生产级 tracing 尚待建设。
 
-## 3. 总体架构
+## 3. 早期工具调用原型架构
 
 ```mermaid
 flowchart TB
@@ -747,10 +734,10 @@ RAG 解决静态知识和路由示例，不解决实时棋局。实时状态必�
 
 ### 90 秒项目介绍
 
-> Chess Agent 是我做的本地优先国际象棋 Agent。它用 TypeScript Monorepo 管理 Web、CLI、Tauri、Fastify API、Agent Runtime 和三个领域服务。用户可以直接用自然语言创建棋局、走子、复盘和做题。
+> Chess Agent 用 TypeScript Monorepo 管理 Web、微信小程序、CLI、Tauri、Fastify 和领域服务。用户在界面选择动作，Fastify 检查参与者、行棋方和棋局版本。Lichess 提供实时状态，chess.js 验证走法，Stockfish 负责分析。
 >
-> 系统默认通过 Ollama 运行 qwen3:4b。模型负责理解意图和选择 14 个类型化工具，但不负责棋局事实和安全。所有 Tool Call 都经过统一执行器，重新校验参数、用户、行棋方、revision 和真人对局公平策略。Lichess 是实时棋局来源，chess.js 负责合法性，Stockfish 负责搜索和评分。
->
+> 教练默认通过 Ollama 运行 qwen3:4b。用户选择已完成复盘中的变化后，服务端重放推荐走法，把所选局面和关键失误交给模型解释。独立工具实验仍用于评估模型的工具路由能力。
+
 > 复盘会把完成局重放成每个 FEN，用 depth 18、MultiPV 2 分析，计算 evaluation loss，选出最多五个关键时刻。训练模块会根据用户 rating、提示使用和 streak 调整难度与复习时间。
 >
 > 我还搭建了 Qwen LoRA 的数据生成、SFT 校验、训练、合并、Ollama 注册和验收管线。0.6B 跑通了端到端，但没有通过工具路由和棋类知识验收，所以保留 4B 作为稳定模型。这个决策体现了我把 Agent 任务成功率而不是训练是否完成作为上线标准。
@@ -769,7 +756,7 @@ RAG 解决静态知识和路由示例，不解决实时棋局。实时状态必�
 ### 演示顺序
 
 1. 连接 Lichess；
-2. 自然语言创建电脑棋；
+2. 在对弈页选择用时和电脑等级，创建对局。
 3. 走一步合法棋，再演示非法/陈旧请求；
 4. 查询并复盘一盘完成棋；
 5. 展示 progress、评估、关键时刻和最佳路线；
@@ -779,11 +766,11 @@ RAG 解决静态知识和路由示例，不解决实时棋局。实时状态必�
 
 ## 9. 面试前必须记住的数字
 
-- 4 个应用入口：API、Web、CLI、Desktop；
+- 应用目录包括 API、Web、微信小程序、CLI、Desktop 和独立 Lichess MCP；
 - 7 个核心 packages、3 个 services、1 个 evaluations workspace；
 - 14 个 Agent tools；
 - RAG 默认 Top-K 4、chunk 1,600 字符；
-- 对话历史保留最近 100 条；
+- 产品教练保留最近 24 条有效对话消息；
 - 每个 session 事件保留最近 1,000 条；
 - AuditRecord 保留最近 10,000 条；
 - Stockfish depth 1～30、MultiPV 1～5；
@@ -797,7 +784,7 @@ RAG 解决静态知识和路由示例，不解决实时棋局。实时状态必�
 - API Agent 默认每用户每分钟 30 次；
 - 当前默认模型 `qwen3:4b`、context 8192、temperature 0.2；
 - 0.6B smoke：LoRA r=8、alpha=16、1 epoch、max length 512；
-- 当前测试：102 项中 97 通过、5 个外部集成 case 跳过。
+- 测试结果以本次运行的 `pnpm test` 和 `pnpm eval` 为准。
 
 ## 10. 最后原则
 

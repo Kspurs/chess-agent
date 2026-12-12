@@ -7,13 +7,14 @@ lessons, the chess coach, and connected accounts.
 | --- | --- |
 | News | The API aggregates FIDE and Lichess feeds. Web and WeChat show stories by source. |
 | Puzzles | The puzzle service selects puzzles, checks board moves, provides graduated hints, and persists progress. |
-| Play | The Lichess adapter handles OAuth, computer games, human challenges, moves, and live board and clock updates. |
+| Play | The Lichess adapter handles OAuth, computer games, player challenges, matchmaking, correspondence, and live board and clock updates. |
 | Review | The review service analyzes completed games with Stockfish and returns progress, annotations, and key positions. |
 | Openings | A shared bilingual catalog supplies legal move sequences for step-by-step study on Web and WeChat. |
 | Coach | The model answers chess questions and explains a selected completed review or position using server-provided Stockfish evidence. |
 
 Clients call the feature APIs directly. The coach runs without tools or game
-credentials. See the [product architecture](docs/product-architecture.md) for
+credentials and can explain individual steps in a reviewed best line.
+The [Lichess MCP server](apps/lichess-mcp/README.md) runs independently. See the [product architecture](docs/product-architecture.md) for
 the API and authentication boundaries.
 
 ## Commands

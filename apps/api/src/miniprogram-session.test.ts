@@ -18,6 +18,7 @@ describe("WeChat account and Lichess linking", () => {
     const miniProgramSessions = new MiniProgramSessions("test-app", "server-secret", Buffer.alloc(32), wechatFetch);
     const app = createApi({
       miniProgramSessions,
+      agentTimeoutMs: 210000,
       authenticate: { authenticate: async (header) => miniProgramSessions.verify(header?.slice(7)) },
       agent: { run: async () => { throw new Error("Agent unused"); } },
       lichessOAuth: new LichessOAuthCoordinator({
@@ -33,6 +34,7 @@ describe("WeChat account and Lichess linking", () => {
       const login = async (code: string) => {
         const response = await app.inject({ method: "POST", url: "/v1/miniprogram/session", payload: { code } });
         expect(response.statusCode).toBe(200);
+        expect(response.json().agentTimeoutMs).toBe(210000);
         expect(response.body).not.toContain("server-secret");
         return { authorization: `Bearer ${response.json().token}` };
       };

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Fen, UciMove } from "@chess-agent/chess-domain";
 import { InMemoryChessPlatform } from "@chess-agent/platform-adapter";
-import type { EngineAnalysis, EngineService } from "@chess-agent/engine";
+import { StockfishAnalysisService, UciProcessWorker, type EngineAnalysis, type EngineService } from "@chess-agent/engine";
 import type { Job, JobId, UserId } from "@chess-agent/shared-types";
 import { GameReviewService, type ReviewArtifact } from "./index.js";
 
@@ -38,6 +38,23 @@ describe("GameReviewService", () => {
     expect(job.result?.criticalMoments[0]?.bestLine).toEqual(["e2e4"]);
   });
 
+  it.runIf(process.env.RUN_STOCKFISH_INTEGRATION === "true" && Boolean(process.env.STOCKFISH_PATH))(
+    "reviews a checkmate with real Stockfish and keeps the winning move out of the mistakes", async () => {
+      const platform = new InMemoryChessPlatform();
+      const { game } = await platform.createGame({ requesterUserId: userId, mode: "computer", color: "white" }, "mate");
+      for (const [index, move] of ["f3", "e5", "g4", "Qh4#"].entries()) await platform.makeMove(game.id, move, index);
+      const worker = await UciProcessWorker.create({ binary: process.env.STOCKFISH_PATH!, threads: 1, hashMb: 16 });
+      try {
+        const service = new GameReviewService(platform, new StockfishAnalysisService([worker]), { depth: 8, pollIntervalMs: 10 });
+        const { jobId } = await service.startReview(game.id, userId);
+        await vi.waitFor(async () => expect((await service.getJob(jobId, userId)).status).toBe("succeeded"), { timeout: 10000 });
+        const { result } = await service.getJob(jobId, userId);
+        expect(result?.positions.at(-1)).toMatchObject({ ply: 4, score: { type: "mate", value: 0 } });
+        expect(result?.criticalMoments.some(({ ply }) => ply === 4)).toBe(false);
+      } finally { await worker.dispose(); }
+    }, 20000
+  );
+
   it("rejects active games", async () => {
     const platform = new InMemoryChessPlatform();
     const created = await platform.createGame({ requesterUserId: userId, mode: "computer", color: "white" }, "active");
@@ -45,6 +62,32 @@ describe("GameReviewService", () => {
     const submitted = await review.startReview(created.game.id, userId);
     await vi.waitFor(async () => expect((await review.getJob(submitted.jobId)).status).toBe("failed"));
     expect(await review.getJob(submitted.jobId)).toMatchObject({ error: { message: "Only completed games can be reviewed" } });
+  });
+
+  it("resumes once with the original ID, owner and progress even if two polls race", async () => {
+    const platform = new InMemoryChessPlatform();
+    const { game } = await platform.createGame({ requesterUserId: userId, mode: "computer", color: "white" }, "resume");
+    await platform.makeMove(game.id, "e4", 0);
+    await platform.resign(game.id, userId, 1);
+    const id = "running" as JobId;
+    const stored = { owner: userId, gameId: game.id, job: { id, status: "running" as const, progress: 75 } };
+    const saveReviewJob = vi.fn();
+    const engine = immediateEngine([100, -20]);
+    const submitted = vi.spyOn(engine, "submit");
+    const review = new GameReviewService(platform, engine, {}, {
+      getReview: async () => undefined, saveReview: async () => undefined,
+      getReviewJob: async () => stored, saveReviewJob
+    });
+    await expect(review.getJob(id, "other" as UserId)).rejects.toThrow("User cannot access");
+    expect(submitted).not.toHaveBeenCalled();
+    await Promise.all([review.getJob(id, userId), review.getJob(id, userId)]);
+    review.restoreJob(stored);
+    await vi.waitFor(async () => expect(await review.getJob(id, userId)).toMatchObject({
+      id, status: "succeeded", result: { gameId: game.id, requestedBy: userId }
+    }));
+    expect(submitted).toHaveBeenCalledTimes(2);
+    expect(saveReviewJob).toHaveBeenCalledWith(id, userId, expect.objectContaining({ progress: 75 }), game.id);
+    await expect(review.getJob(id, "other" as UserId)).rejects.toThrow("User cannot access");
   });
 
   it("marks an interrupted persisted job as retryable only for its owner", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AgentRunResult } from "@chess-agent/agent-runtime";
+import { AgentRuntimeError, type AgentRunResult } from "@chess-agent/agent-runtime";
 import type { UserId } from "@chess-agent/shared-types";
 import { createApi } from "./index.js";
 
@@ -12,6 +12,30 @@ const result: AgentRunResult = {
 };
 
 describe("API", () => {
+  it("reports model usage and timeouts without logging private chat data", async () => {
+    const logs: string[] = [];
+    const app = createApi({
+      authenticate: { authenticate: async () => "alice" as UserId },
+      agent: { run: async ({ message }) => {
+        if (message === "private question") throw new AgentRuntimeError("TIMEOUT", "private provider error");
+        return result;
+      } },
+      log: (line) => logs.push(line)
+    });
+    try {
+      const send = (message: string) => app.inject({ method: "POST", url: "/v1/agent/runs",
+        payload: { sessionId: "private session", message } });
+      expect((await send("private chat")).statusCode).toBe(200);
+      const response = await send("private question");
+      expect(response.statusCode).toBe(504);
+      expect(response.json().error.code).toBe("TIMEOUT");
+      expect(response.body).not.toContain("private");
+      expect(logs.join(" ")).not.toContain("private");
+      expect(logs).toContainEqual(expect.stringContaining("steps=1 inputTokens=1 outputTokens=1"));
+      expect(logs).toContainEqual(expect.stringMatching(/failed request=.* mode=chat durationMs=\d+ code=TIMEOUT/));
+    } finally { await app.close(); }
+  });
+
   it("reports health and requires authentication", async () => {
     const app = createApi({
       authenticate: { authenticate: async () => undefined },

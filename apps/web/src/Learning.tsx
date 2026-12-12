@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
 import { Board, START_FEN } from "./Board.js";
-import { requestJson, runAgent, submitPuzzleMove, type NewsStory, type OpeningLesson, type PuzzleSummary } from "./index.js";
+import { requestJson, runAgent, submitPuzzleMove, type NewsStory, type OpeningLesson, type PuzzleSummary, type ReviewSelection } from "./index.js";
 
 export function Coach({ ready, context }: {
   readonly ready: boolean;
-  readonly context?: { readonly jobId: string; readonly ply?: number };
+  readonly context?: ReviewSelection;
 }) {
   const [session, setSession] = useState<string>();
   const [messages, setMessages] = useState<{ role: "user" | "agent"; text: string }[]>([]);
@@ -39,7 +39,8 @@ export function Coach({ ready, context }: {
 
   return <section className="chat-panel coach-panel" aria-label={context ? "Review coach" : "Chess coach"}>
     <h2>{context ? "Ask about this review" : "Chess coach"}</h2>
-    {context && <p>{context.ply === undefined ? "Using the completed game review" : `Using the position after ${context.ply} half-moves`}</p>}
+    {context && <p>{context.variationStep ? `Best line · step ${context.variationStep} from ply ${context.ply}`
+      : context.ply === undefined ? "Using the completed game review" : `Using the position after ${context.ply} half-moves`}</p>}
     <div className="messages" aria-live="polite">
       {messages.map((message, index) => <div key={index} className={`message ${message.role}`}>{message.text}</div>)}
       {busy && <div className="message agent thinking">Thinking…</div>}
@@ -48,7 +49,7 @@ export function Coach({ ready, context }: {
     {error && <div className="error" role="alert">{error}</div>}
     <form onSubmit={(event) => void submit(event)}>
       <input value={question} disabled={busy} maxLength={4000} onChange={(event) => setQuestion(event.target.value)}
-        placeholder={context ? "Why was this move a mistake?" : "Ask a chess question"} aria-label="Chess question" />
+        placeholder={context?.variationStep ? "What is the idea behind this line?" : context ? "Why was this move a mistake?" : "Ask a chess question"} aria-label="Chess question" />
       <button disabled={busy || !question.trim() || !ready}>Send</button>
     </form>
   </section>;

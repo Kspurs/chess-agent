@@ -15,7 +15,7 @@ What it checks:
 
 - local RAG retrieval returns relevant corpus snippets;
 - Stockfish is executable and answers `uciok`;
-- Ollama is reachable and has `MODEL_NAME` installed;
+- Ollama is reachable and has `MODEL_NAME` installed when testing the coach;
 - the API is healthy, or starts it when needed;
 - local session creation works;
 - connection status works;
@@ -32,6 +32,13 @@ HARNESS_AGENT_PROMPT="Why is castling useful?" pnpm harness:local
 MODEL_NAME=qwen3:4b pnpm harness:local
 AGENT_FRAMEWORK=langchain pnpm harness:local
 ```
+
+## Coach diagnostics
+
+Filter API logs by `[agent]` and request ID to correlate the mode (chat, review
+or variation), duration in milliseconds, step count and reported token usage.
+Failures log a code instead of model text. A model timeout returns HTTP 504.
+The service harness allows the server budget plus 30 seconds for transport.
 
 ## Agent quality harness
 

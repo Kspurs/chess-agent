@@ -1,7 +1,9 @@
 # Data model
 
-The current vertical slice uses in-memory repositories behind interfaces. The
-production PostgreSQL schema follows these ownership rules.
+The product API uses a local JSON file plus in-memory state. Pending review
+records include the owner, game ID and job progress for restart recovery.
+The following tables describe the proposed production schema. The separate
+Lichess MCP service already has its own PostgreSQL migrations.
 
 | Aggregate | Important fields | Retention/relationship |
 |---|---|---|

@@ -149,7 +149,7 @@ async function checkAgentRun(cookie) {
     method: "POST",
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify({ message: agentPrompt }),
-    signal: AbortSignal.timeout(180_000)
+    signal: AbortSignal.timeout(Number(process.env.AGENT_TIMEOUT_MS ?? 300_000) + 30_000)
   });
   assert(response.ok, `agent run failed: ${response.status}`);
   const body = await response.json();

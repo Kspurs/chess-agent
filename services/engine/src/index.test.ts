@@ -12,6 +12,16 @@ const fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" as Fen;
 const request: AnalysisRequest = { fen, depth: 18, multiPv: 2 };
 
 describe("UCI analysis parsing", () => {
+  it("accepts an empty line only when the board has no legal moves", () => {
+    const mate = "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3" as Fen;
+    const stalemate = "7k/5K2/6Q1/8/8/8/8/8 b - - 0 1" as Fen;
+    expect(parseUciAnalysis({ ...request, fen: mate }, ["info depth 0 score mate 0", "bestmove (none)"]))
+      .toMatchObject({ perspective: "white", variations: [{ score: { type: "mate", value: 0 }, moves: [] }] });
+    expect(parseUciAnalysis({ ...request, fen: stalemate }, ["info depth 0 score cp 0", "bestmove 0000"]))
+      .toMatchObject({ perspective: "black", variations: [{ score: { type: "centipawn", value: 0 }, moves: [] }] });
+    expect(() => parseUciAnalysis(request, ["bestmove (none)"])).toThrow("no principal variation");
+  });
+
   it("parses centipawn, mate, MultiPV, and bestmove output", () => {
     const result = parseUciAnalysis(request, [
       "info depth 17 multipv 1 score cp 31 nodes 100 pv e2e4 e7e5",

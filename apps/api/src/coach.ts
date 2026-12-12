@@ -46,14 +46,15 @@ export class ChessCoach implements AgentRunner {
 
 function reviewEvidence(context: AgentRunRequest["reviewContext"]): string {
   if (context === undefined) return "";
-  const { artifact, ply } = context;
+  const { artifact, ply, variation } = context;
   const position = artifact.positions?.find((entry) => entry.ply === ply);
   const moments = ply === undefined ? artifact.criticalMoments : artifact.criticalMoments.filter((moment) => moment.ply === ply + 1);
   return "\n\nVerified Stockfish review evidence (moves use UCI notation):\n" + JSON.stringify({
     gameId: artifact.gameId,
     depth: artifact.engineDepth,
     analyzedPositions: artifact.analyzedPositions,
-    ...(position === undefined ? {} : { position }),
+    ...(variation ? { position: { fen: variation.fen, basePly: ply, variationStep: variation.step } }
+      : position === undefined ? {} : { position }),
     criticalMoments: moments
   });
 }

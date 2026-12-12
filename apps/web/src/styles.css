@@ -37,7 +37,7 @@ button, input { font: inherit; }
 .moment-list button { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; text-align: left; align-items: center; }
 .moment-list button strong { color: #efb29e; text-transform: capitalize; }
 .moment-list button small { color: #aeb5a5; }
-.game-actions { width: min(70vh, 100%); display: flex; justify-content: flex-end; gap: 8px; }
+.game-actions { flex-wrap: wrap; width: min(70vh, 100%); display: flex; justify-content: flex-end; gap: 8px; }
 .game-actions button { border: 1px solid #4c5741; color: #dce8bd; background: #293126; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .game-actions button.danger { color: #ffc2b8; border-color: #75433d; background: #3a2421; }
 .promotion-picker { width: min(70vh, 100%); display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid #ffffff16; border-radius: 10px; background: #1b1e19; }
@@ -78,6 +78,9 @@ form button:disabled { opacity: .4; cursor: default; }
 .feature-form { display: flex; flex-wrap: wrap; align-items: end; padding: 14px; gap: 12px; border: 1px solid #ffffff16; border-radius: 12px; background: #1b1e19; }
 .feature-form label, .feature-panel > label { display: grid; gap: 6px; color: #cbd5be; font-size: 14px; }
 .feature-form input, .feature-form select, .feature-panel > label select { font: inherit; max-width: 100%; padding: 9px 10px; color: #f4f5ef; background: #121410; border: 1px solid #526142; border-radius: 8px; }
+.feature-form input[type=number] { width: 7em; }
+.recent-games .card-actions { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.challenge span { flex: 1 1 180px; font-size: 14px; overflow-wrap: anywhere; }
 .feature-form button, .feature-panel > button { min-height: 39px; padding: 8px 12px; border: 0; border-radius: 8px; background: #b7d26c; color: #161a10; font-weight: 700; cursor: pointer; }
 .board-panel > .board-frame { width: min(70vh, 100%); flex: 0 0 auto; aspect-ratio: 1; }
 .feature-panel .learning-card, .feature-panel .analysis-progress { width: 100%; }

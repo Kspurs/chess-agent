@@ -3,6 +3,16 @@ const { START_FEN } = require("../../lib/chess");
 
 const classifications = { blunder: "严重失误", mistake: "失误", inaccuracy: "不准确" };
 
+function positionSummary(position) {
+  const score = position?.score;
+  if (!score) return "";
+  if (score.type === "mate" && score.value === 0) {
+    return position.perspective === "white" ? "白方被将死，黑胜" : "黑方被将死，白胜";
+  }
+  const side = position.perspective === "white" ? "白方评分 " : "黑方评分 ";
+  return side + (score.type === "mate" ? `M${score.value}` : (score.value / 100).toFixed(2));
+}
+
 Page({
   data: { game: null, fen: START_FEN, lastMove: "", orientation: "white", ply: 0, count: 0, progress: 0,
     jobStatus: "", error: "", busy: false, moments: [], selectedMoment: null, variationStep: 0, evaluation: "" },
@@ -96,9 +106,7 @@ Page({
     if (!this.game || ply < 0 || ply > this.game.moves.length) return;
     const move = this.game.moves[ply - 1];
     const position = this.artifact?.positions?.find((item) => item.ply === ply);
-    const score = position?.score;
-    const evaluation = score ? (position.perspective === "white" ? "白方评分 " : "黑方评分 ") +
-      (score.type === "mate" ? `M${score.value}` : (score.value / 100).toFixed(2)) : "";
+    const evaluation = positionSummary(position);
     this.setData({
       ply, fen: position?.fen || move?.fenAfter || START_FEN, lastMove: move?.uci || "", evaluation,
       selectedMoment: null, variationStep: 0, variationCount: 0, variationLabel: ""
@@ -129,6 +137,7 @@ Page({
     if (!this.artifact || !this.jobId) return;
     const position = this.artifact.positions?.find((item) => item.ply === this.data.ply);
     const ply = position ? `&ply=${position.ply}` : "";
-    wx.navigateTo({ url: `/pages/coach/index?job=${encodeURIComponent(this.jobId)}${ply}` });
+    const step = position && this.data.variationStep ? `&variationStep=${this.data.variationStep}` : "";
+    wx.navigateTo({ url: `/pages/coach/index?job=${encodeURIComponent(this.jobId)}${ply}${step}` });
   }
 });

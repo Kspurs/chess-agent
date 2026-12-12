@@ -5,9 +5,10 @@ The application supports two agent orchestration backends:
 - `custom` — the original in-repo runtime in `packages/agent-runtime/src/index.ts`.
 - `langchain` — a LangChain ReAct agent in `packages/agent-runtime/src/langchain.ts`.
 
-Both backends use the same chess tool executor from `@chess-agent/agent-tools`.
-That keeps Lichess access, fair-play checks, session state, review jobs, puzzles,
-and audit logging in one place.
+The API constructs a tool-free coach with either backend. Clients call game,
+puzzle and review endpoints directly. The API checks live-game restrictions
+and resolves review selections before invoking the model. Standalone tool
+evaluations can still supply the executor from `@chess-agent/agent-tools`.
 
 ## Use LangChain locally
 
@@ -43,7 +44,7 @@ Run the local service harness through LangChain:
 AGENT_FRAMEWORK=langchain pnpm harness:local
 ```
 
-If you only want to verify API startup, Stockfish, Ollama, RAG, and session
+If you only want to verify API startup, Stockfish, RAG, and session
 connection without spending time on a model response:
 
 ```bash

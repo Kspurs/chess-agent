@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import type { SessionId, UserId } from "@chess-agent/shared-types";
+import type { GameId, JobId, SessionId, UserId } from "@chess-agent/shared-types";
 import { FileStateStore } from "./file-store.js";
 
 const directories: string[] = [];
@@ -31,6 +31,22 @@ describe("FileStateStore", () => {
       history: [{ content: "Review my last game" }]
     });
     await expect(restarted.loadPuzzleProgress()).resolves.toMatchObject({ ratings: { user_1: 1210 }, streaks: { user_1: { current: 2 } } });
+  });
+
+  it("recovers only unfinished reviews with an associated game", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "chess-review-"));
+    directories.push(directory);
+    const path = join(directory, "state.json");
+    const first = new FileStateStore(path);
+    const owner = "owner" as UserId;
+    for (const status of ["running", "queued", "failed", "succeeded"] as const) {
+      await first.saveReviewJob(status, owner, { id: status as JobId, status, progress: 15 }, "game" as GameId);
+    }
+    await first.saveReviewJob("legacy", owner, { id: "legacy" as JobId, status: "running", progress: 10 });
+    const pending = await new FileStateStore(path).pendingReviewJobs();
+    expect(pending.map(({ job, gameId, owner }) => [job.id, gameId, owner])).toEqual([
+      ["running", "game", owner], ["queued", "game", owner]
+    ]);
   });
 
   it("serializes concurrent updates without losing keys", async () => {

@@ -26,8 +26,14 @@ follow new board and clock events through the existing session event stream.
 A review starts from a completed standard game owned by the requesting Lichess
 account. The client polls the review job, then uses its scored positions and
 critical moments to explore the game and the best lines. A coach request can
-include `review: { jobId, ply? }`. The API resolves that reference and places
-Stockfish evidence in the model context. The coach has no business tools.
+include `review: { jobId, ply?, variationStep? }`. The zero-based ply selects a
+position from the played game. For a critical moment, a positive variationStep
+selects a half-move in its best line starting from the position before the
+mistake. The API verifies job ownership, checks the step against the stored
+line and replays it to derive the displayed FEN. Scores refer only to analyzed
+positions. Omit variationStep when returning to the played game. Both clients
+save the latest review job ID locally and request it when reopening the game.
+The API rechecks ownership on every read. The coach has no business tools.
 Coaching and standalone position analysis pause while the connected Lichess
 account has an ongoing game.
 

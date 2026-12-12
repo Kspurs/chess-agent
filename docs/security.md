@@ -2,16 +2,17 @@
 
 ## Capability policy
 
-The tool executor is the enforcement boundary. During an active human game it
-denies reviews, puzzles, engine analysis, hints, and coaching. Game-control tools
-still re-read authoritative state, verify participant ownership and side to move,
-and use optimistic revisions. Prompt rules provide defense in depth only.
+The product API checks for ongoing Lichess games before invoking the coach
+or standalone position analysis. Reviews require an owned, completed standard
+game. The API derives variation positions from saved review evidence. Game
+workflows verify ownership, revision and side to move. The standalone tool
+executor has separate capability checks for tool-based evaluations.
 
 ## Authentication and secrets
 
-- The API accepts an application bearer token through an `Authenticator` interface.
-  The local composition supplies a single-user token; production must replace it
-  with signed, expiring sessions stored in secure, HTTP-only cookies.
+- Web uses renewable signed HttpOnly cookies, marked Secure for HTTPS deployments.
+  WeChat uses a signed expiring bearer token. Reserve the shared local session
+  for private installations. Keep the application token on trusted clients.
 - Lichess uses OAuth authorization code with PKCE (`S256`). State is single-use,
   user-bound, expires after ten minutes, and is consumed before token exchange.
 - Lichess access tokens are encrypted with AES-256-GCM before reaching storage.
@@ -23,7 +24,7 @@ and use optimistic revisions. Prompt rules provide defense in depth only.
 
 | Threat | Control |
 |---|---|
-| Prompt injection requests analysis in a live game | Tool-level capability denial |
+| Prompt injection requests analysis in a live game | API checks before invoking the coach or position analyzer |
 | Cross-game or cross-session action | Participant checks and session ownership |
 | Stale/replayed move | Expected revision plus authoritative reload |
 | Duplicate state mutation | Per-call idempotency keys |

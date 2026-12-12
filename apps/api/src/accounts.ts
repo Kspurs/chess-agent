@@ -11,6 +11,7 @@ export interface AccountApiOptions {
   readonly authenticate: Authenticator;
   readonly browserSessions?: BrowserSessions;
   readonly miniProgramSessions?: MiniProgramSessions;
+  readonly agentTimeoutMs?: number;
   readonly localSessionToken?: string;
   readonly connectionStatus?: (userId: UserId) => Promise<{ readonly lichessConnected: boolean; readonly username?: string }>;
   readonly lichessOAuth?: LichessOAuthCoordinator;
@@ -24,7 +25,8 @@ export function registerAccounts(app: FastifyInstance, options: AccountApiOption
     app.post("/v1/miniprogram/session", async (request, reply) => {
       const body = requireRecord(request.body);
       reply.header("cache-control", "no-store");
-      return mini.login(requireString(body.code, "code", 1, 256));
+      const session = await mini.login(requireString(body.code, "code", 1, 256));
+      return { ...session, agentTimeoutMs: options.agentTimeoutMs };
     });
   }
   app.post("/v1/local/session", async (_request, reply) => {

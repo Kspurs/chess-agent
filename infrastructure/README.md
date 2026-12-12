@@ -48,13 +48,21 @@ curl --fail --show-error https://<API_DOMAIN>/v1/openings
 curl --fail --show-error https://<API_DOMAIN>/v1/news
 ```
 
-Set `apiBaseUrl` in the mini program's `config.js` to the resulting HTTPS origin.
-Configure the same domain under the mini program's request domains for normal
-device use. Keep this deployment to one API replica. The API uses a local JSON
+On the development machine, replace the example hostname in
+`API_DOMAIN=chess.example.com pnpm build:miniprogram` with the deployed hostname.
+Import the resulting directory into WeChat Developer Tools and register the
+same HTTPS origin as a request domain for device use. Keep this deployment to one API replica. The API uses a local JSON
 store on a named volume and holds active sessions and jobs in memory. Keep the
 volume on upgrades and schedule backups.
 
-## Production units
+On startup, the API resumes queued and running reviews with saved game IDs
+using the existing engine cache. Older interrupted jobs without a game ID
+require a new review. The mini program receives `AGENT_TIMEOUT_MS` at sign-in
+and reserves 30 extra seconds for API processing and network transit. After
+changing the budget, refresh the WeChat session. The local Web proxy waits
+360 seconds. Increase its read timeout when using longer model budgets.
+
+## Planned production units
 
 - Web static assets behind a TLS CDN/reverse proxy
 - Stateless API replicas

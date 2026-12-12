@@ -8,7 +8,13 @@ export interface AgentRunResponse {
   };
 }
 
-export function runAgent(message: string, sessionId?: string, review?: { jobId: string; ply?: number }): Promise<AgentRunResponse> {
+export interface ReviewSelection {
+  readonly jobId: string;
+  readonly ply?: number;
+  readonly variationStep?: number;
+}
+
+export function runAgent(message: string, sessionId?: string, review?: ReviewSelection): Promise<AgentRunResponse> {
   return requestJson("/v1/agent/runs", { message, sessionId, review });
 }
 
@@ -106,6 +112,7 @@ export interface GameView {
   readonly revision: number;
   readonly moves: readonly { readonly san: string; readonly uci: string }[];
   readonly orientation: "white" | "black";
+  readonly drawOffer?: "white" | "black" | null;
   readonly clock?: {
     readonly whiteMs: number;
     readonly blackMs: number;
@@ -147,6 +154,10 @@ export interface NewsStory {
   readonly url: string;
 }
 
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
 export async function requestJson<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     ...(body === undefined ? {} : {
@@ -156,6 +167,6 @@ export async function requestJson<T>(path: string, body?: object, signal?: Abort
     }),
     ...(signal === undefined ? {} : { signal })
   });
-  if (!response.ok) throw new Error(await apiError(response));
+  if (!response.ok) throw new ApiError(response.status, await apiError(response));
   return await response.json() as T;
 }

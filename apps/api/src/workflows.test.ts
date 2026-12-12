@@ -18,7 +18,10 @@ const artifact: ReviewArtifact = {
   generatedAt: "2026-12-11T12:00:00.000Z",
   analyzedPositions: 1,
   engineDepth: 18,
-  criticalMoments: [],
+  criticalMoments: [{
+    ply: 1, fenBefore: fen, playedMove: new ChessRules().makeMove("e4").uci,
+    bestLine: [new ChessRules().makeMove("d4").uci], lossCentipawns: 120, classification: "mistake", themes: [], depth: 18
+  }],
   positions: [{ ply: 0, fen, perspective: "white", score: { type: "centipawn", value: 25 }, bestLine: [], depth: 18 }]
 };
 
@@ -102,6 +105,34 @@ describe("product workflows", () => {
       expect(move.json()).toMatchObject({ correct: true, complete: true });
       expect((await app.inject({ url: "/v1/puzzles/profile", headers })).json()).toMatchObject({ attempts: 1 });
       expect(run).not.toHaveBeenCalled();
+    } finally { await app.close(); }
+  });
+
+  it("reconstructs the selected variation from the owned review without attributing the base score to it", async () => {
+    const { app, respond, hasOngoingGames } = fixture();
+    try {
+      const ask = (review: object, authorization = "alice") => app.inject({
+        method: "POST", url: "/v1/agent/runs", headers: { authorization }, payload: { message: "Explain", review }
+      });
+      const selection = { jobId, ply: 0, variationStep: 1 };
+      const result = await app.inject({ url: "/v1/reviews/job?variations=true", headers: { authorization: "alice" } });
+      const expected = new ChessRules().makeMove("d4").fenAfter;
+      expect(result.json().lines[0].positions[0].fen).toBe(expected);
+      expect((await ask({ ...selection, fen: "ignored" })).statusCode).toBe(200);
+      expect(respond).toHaveBeenCalledWith(expect.objectContaining({
+        messages: expect.arrayContaining([expect.objectContaining({
+          role: "system", content: expect.stringContaining(JSON.stringify({ fen: expected, basePly: 0, variationStep: 1 }))
+        })])
+      }));
+      expect(JSON.stringify(respond.mock.calls)).not.toContain("centipawn");
+      for (const variationStep of [-1, 0, 1.5, 2, "1"]) {
+        expect((await ask({ ...selection, variationStep })).statusCode).toBe(400);
+      }
+      expect((await ask({ jobId, variationStep: 1 })).statusCode).toBe(400);
+      expect((await ask(selection, "bob")).statusCode).toBe(403);
+      hasOngoingGames.mockResolvedValueOnce(true);
+      expect((await ask(selection)).statusCode).toBe(403);
+      expect(respond).toHaveBeenCalledOnce();
     } finally { await app.close(); }
   });
 

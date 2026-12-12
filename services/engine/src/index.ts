@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { parseFen, type Color, type Fen, type UciMove } from "@chess-agent/chess-domain";
+import { ChessRules, parseFen, type Color, type Fen, type UciMove } from "@chess-agent/chess-domain";
 import type { Job, JobId } from "@chess-agent/shared-types";
 
 export interface AnalysisRequest {
@@ -217,6 +217,16 @@ export function parseUciAnalysis(request: AnalysisRequest, lines: readonly strin
     });
   }
   const ordered = [...variations.values()].sort((a, b) => a.rank - b.rank).slice(0, request.multiPv);
+  // At checkmate or stalemate Stockfish reports depth 0 and no PV.
+  if (ordered.length === 0 && lines.some((line) => /^bestmove (?:\(none\)|0000)\s*$/.test(line))) {
+    const state = new ChessRules(request.fen).state();
+    if (state.checkmate || state.stalemate) {
+      ordered.push({
+        rank: 1, depth: 0, moves: [],
+        score: state.checkmate ? { type: "mate", value: 0 } : { type: "centipawn", value: 0 }
+      });
+    }
+  }
   if (ordered.length === 0) throw new EngineServiceError("PROCESS_FAILURE", "Stockfish returned no principal variation");
   return {
     fen: request.fen,

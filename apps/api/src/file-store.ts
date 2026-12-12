@@ -5,12 +5,12 @@ import { randomUUID } from "node:crypto";
 import type { AgentMessage } from "@chess-agent/agent-runtime";
 import type { AgentSession } from "@chess-agent/agent-tools";
 import type { EncryptedRecordStore } from "@chess-agent/platform-adapter";
-import type { Job, SessionId, UserId } from "@chess-agent/shared-types";
+import type { GameId, Job, SessionId, UserId } from "@chess-agent/shared-types";
 import type { PuzzleProgressRepository, PuzzleProgressState } from "@chess-agent/puzzle";
 import type { PlatformEvent } from "@chess-agent/event-protocol";
 import type { AuditRecord, AuditSink } from "@chess-agent/agent-tools";
 import type { EngineAnalysis, EngineAnalysisCache } from "@chess-agent/engine";
-import type { ReviewArtifact, ReviewArtifactRepository } from "@chess-agent/review";
+import type { ReviewArtifact, ReviewArtifactRepository, StoredReviewJob } from "@chess-agent/review";
 
 export interface StoredAgentState {
   readonly session: AgentSession;
@@ -32,7 +32,7 @@ interface StateFile {
   readonly auditRecords?: readonly AuditRecord[];
   readonly engineCache?: Record<string, EngineAnalysis>;
   readonly reviews?: Record<string, ReviewArtifact>;
-  readonly reviewJobs?: Record<string, { readonly owner: UserId; readonly job: Job<ReviewArtifact> }>;
+  readonly reviewJobs?: Record<string, StoredReviewJob>;
 }
 
 const EMPTY_STATE: StateFile = { version: 1, encryptedRecords: {}, agentStates: {} };
@@ -128,12 +128,18 @@ export class FileStateStore implements ChessComProfileStore, EncryptedRecordStor
     await this.#mutate((state) => ({ ...state, reviews: { ...(state.reviews ?? {}), [value.id]: value } }));
   }
 
-  async getReviewJob(id: string): Promise<{ readonly owner: UserId; readonly job: Job<ReviewArtifact> } | undefined> {
+  async pendingReviewJobs(): Promise<StoredReviewJob[]> {
+    return Object.values((await this.#read()).reviewJobs ?? {}).filter(({ job, gameId }) =>
+      gameId && (job.status === "queued" || job.status === "running"));
+  }
+
+  async getReviewJob(id: string): Promise<StoredReviewJob | undefined> {
     return (await this.#read()).reviewJobs?.[id];
   }
 
-  async saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>): Promise<void> {
-    await this.#mutate((state) => ({ ...state, reviewJobs: { ...(state.reviewJobs ?? {}), [id]: { owner, job } } }));
+  async saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void> {
+    const entry = { owner, job, ...(gameId === undefined ? {} : { gameId }) };
+    await this.#mutate((state) => ({ ...state, reviewJobs: { ...(state.reviewJobs ?? {}), [id]: entry } }));
   }
 
   async #mutate(update: (state: StateFile) => StateFile): Promise<void> {

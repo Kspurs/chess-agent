@@ -1,41 +1,51 @@
-# MVP vertical slice
+# Chess Agent MVP
 
-## Implemented path
-
-1. Authenticate the application user and connect Lichess through OAuth PKCE.
-2. List and export the user's recent completed Lichess games.
-3. Interpret requests through a bounded OpenAI Responses tool-calling loop.
-4. Queue bounded Stockfish MultiPV jobs and expose progress/status.
-5. Generate deterministic reviews with evaluation loss and critical positions.
-6. Create and validate rated puzzle sessions without revealing solutions.
-7. Render chat, board state, and UI actions in React; provide a Unicode CLI.
-8. Replay typed session events through snapshots or an authenticated SSE stream.
-9. Persist encrypted credentials, agent sessions, and conversation history locally.
-10. Challenge a named human opponent on Lichess with validated clock/rating options.
+Web and WeChat use feature APIs for Lichess play, news, openings, tactical
+puzzles and Stockfish reviews. The coach answers chess questions and can
+explain a verified position in a completed review. It has no game tools.
+The CLI also talks to the coach. See [product architecture](product-architecture.md)
+and the [separate Lichess MCP service](../apps/lichess-mcp/README.md).
 
 ## Run locally
 
-1. Install Node 24, pnpm 11.7, and Stockfish.
-2. Copy `infrastructure/.env.example` to `infrastructure/.env` and replace every
-   placeholder with a real secret/configuration value.
-3. Start Ollama and pull the configured local model (`qwen3:4b` by default).
-4. Run `pnpm install`, `pnpm check`, `pnpm test`, and `pnpm build`.
-   To exercise the real engine protocol, also run
-   `STOCKFISH_PATH=/path/to/stockfish pnpm test:stockfish`.
-5. Start the API with `pnpm --filter @chess-agent/api start:local`; this loads
-   `infrastructure/.env` without exporting secrets into your shell.
-6. Start the web dev server with `pnpm --filter @chess-agent/web dev`, or use
-   `docker compose -f infrastructure/compose.yaml up --build`.
-7. Enter the configured app token, connect Lichess, then ask “review my last game.”
+1. Install Node 24, pnpm 11.7 and Stockfish. Run `pnpm install --frozen-lockfile`
+   and `pnpm build` from the repository root.
+2. Copy `infrastructure/.env.example` to `infrastructure/.env`. Generate a
+   random `APP_TOKEN` with `openssl rand -hex 32` and a separate
+   `CREDENTIAL_ENCRYPTION_KEY_BASE64` with `openssl rand -base64 32`.
+   Keep both on the server. Set your own `LICHESS_CLIENT_ID`.
+3. For host-native development, set the following values and the absolute
+   `STOCKFISH_PATH` in that file. Leave `RAG_CORPUS_DIRS` empty to use
+   repository-relative defaults.
+
+   ```dotenv
+   HOST=127.0.0.1
+   PORT=3000
+   DATA_DIR=./data
+   RAG_CORPUS_DIRS=
+   MODEL_BASE_URL=http://127.0.0.1:11434
+   LICHESS_REDIRECT_URI=http://localhost:5173/v1/oauth/lichess/callback
+   ```
+
+4. Start Ollama and run `ollama pull qwen3:4b` for local coaching, or
+   [configure another provider](model-providers.md).
+5. Run `pnpm --filter @chess-agent/api start:local` and, in a second shell,
+   `pnpm --filter @chess-agent/web dev`. Open `http://localhost:5173`.
+   Web signs in with a browser cookie. If you change the API port, also set
+   `CHESS_AGENT_API_URL` for Vite and CLI and update `apps/miniprogram/config.js`.
+6. In **Accounts**, connect Lichess. In **Review**, choose a completed
+   standard game and select **Run Stockfish review**. Select a critical
+   moment, advance through the best line, and ask the coach about that position
+   after all live games have ended.
+
+For [Docker Compose](../infrastructure/README.md) use the container settings
+in the template and the Web callback on port 8080. For the
+[WeChat mini program](../apps/miniprogram/README.md) use the corresponding
+AppID, server secret and a public HTTPS domain on devices.
 
 ## Desktop
 
-The Tauri 2 shell in `apps/desktop` loads the canonical web bundle. Install the
-Rust toolchain and platform prerequisites, then run
-`pnpm --filter @chess-agent/desktop dev` or `build`.
-
-## Explicitly deferred
-
-Native multiplayer infrastructure, mobile, voice, social features, custom model
-training and a full Lichess fork are outside the validated MVP. Native installers
-require the platform Rust/Tauri toolchain and signing credentials.
+The Tauri 2 shell in `apps/desktop` loads the Web bundle. Install the Rust
+toolchain and platform prerequisites before running
+`pnpm --filter @chess-agent/desktop dev` or `build`. Native distribution
+also requires platform signing credentials.

@@ -142,23 +142,26 @@ export async function createConfiguredApi(config: ServerConfig) {
   });
   const events = new SessionEventStore(await state.loadSessionEvents(), (event) => state.saveEvent(event));
   const gameSync = new LichessGameSyncService(credentials);
+  const reviewsFor = (userId: UserId) => {
+    const reviews = reviewServices.get(userId) ?? new GameReviewService(platformFor(userId), engine, {}, state);
+    reviewServices.set(userId, reviews);
+    return reviews;
+  };
+  for (const pending of await state.pendingReviewJobs()) reviewsFor(pending.owner).restoreJob(pending);
   return createApi({
     authenticate: authenticator,
     browserSessions,
     ...(miniProgramSessions === undefined ? {} : { miniProgramSessions }),
     chessComLinks: new ChessComLinks(state),
     agent: runner,
+    agentTimeoutMs: config.agentTimeoutMs,
     lichessOAuth: oauth,
     onLichessAccountChanged: (userId) => gameSync.disconnectUser(userId),
     eventStore: events,
     gameSync,
     workflows: {
       platform: platformFor,
-      reviews: (userId) => {
-        const reviews = reviewServices.get(userId) ?? new GameReviewService(platformFor(userId), engine, {}, state);
-        reviewServices.set(userId, reviews);
-        return reviews;
-      },
+      reviews: reviewsFor,
       puzzles,
       hasOngoingGames: async (userId) => {
         if (await credentials.get(userId) === undefined) return false;

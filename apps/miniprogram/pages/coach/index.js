@@ -1,13 +1,15 @@
 const { api } = require("../../lib/api");
 
 Page({
-  data: { question: "", messages: [], busy: false, error: "", reviewing: false },
+  data: { question: "", messages: [], busy: false, error: "", reviewing: false, variationStep: 0 },
 
   onLoad(options) {
     if (!options.job) return;
     const ply = options.ply === undefined ? undefined : Number(options.ply);
     this.context = { jobId: options.job, ...(Number.isSafeInteger(ply) ? { ply } : {}) };
-    this.setData({ reviewing: true });
+    const step = Number(options.variationStep);
+    if (this.context.ply !== undefined && Number.isSafeInteger(step) && step > 0) this.context.variationStep = step;
+    this.setData({ reviewing: true, variationStep: this.context.variationStep || 0 });
   },
 
   input(event) { this.setData({ question: event.detail.value }); },

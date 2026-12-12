@@ -6,9 +6,9 @@
 
 ### 使用 AI 的程度
 
-我在项目中深度使用 AI，但没有把系统正确性完全交给 AI。AI 主要负责自然语言理解、任务规划、工具选择和结果解释；棋局事实、规则、权限、安全策略和状态修改由确定性程序控制。
+用户在 Web 和微信小程序中选择对弈、复盘或训练。Fastify API 负责核对身份与棋局状态，Lichess 提供棋谱，Stockfish 计算评分和推荐路线。模型根据这些证据回答棋类问题。对弈操作直接走业务接口，教练没有下棋或访问用户凭据的工具。
 
-在产品运行时，我使用 Ollama 部署 Qwen3 本地模型，通过 LangChain 的 `createAgent`、`tool` 和 `ChatOllama` 搭建 ReAct Agent。Agent 能根据用户目标在 14 个类型化工具中选择操作，读取工具返回的 observation，再继续决策或生成最终回答。
+产品默认使用自研 Runtime 和 Ollama/Qwen3，也可以启用 LangChain。独立的工具调用实验保留了 14 个类型化工具，用于测试自然语言路由、状态校验和公平竞赛策略。
 
 在开发过程中，我使用 AI 编程助手辅助代码实现、测试生成、问题定位和文档整理，但架构设计、工具边界、安全规则、代码审查和验收由我负责。所有 AI 生成内容都需要经过 TypeScript 类型检查、单元测试、行为评测和真实环境验证。
 
@@ -38,17 +38,11 @@
 
 ### Agent 解决了什么问题
 
-传统棋类软件需要用户理解菜单、棋谱格式和引擎参数。Chess Agent 允许用户直接说“和电脑开一局执白棋”“走 e4”“复盘最近完成的一局”或“给我一道 1500 分的战术题”。Agent 负责理解目标、选择工具并协调 Lichess、棋规服务、Stockfish 和谜题服务。
-
-项目同时解决了三个 Agent 工程问题：
-
-- **幻觉**：实时棋局和分析必须来自工具，模型不能凭对话历史猜测。
-- **误操作**：所有有副作用动作都经过 Schema、权限、行棋方、revision 和幂等校验。
-- **越权**：真人进行中对局的分析和提示在工具执行层强制拒绝，Prompt 只作为第二层防护。
+复盘中的引擎分数和变化路线往往难以直接理解。用户可以选中失误、逐步演示引擎建议，再询问当前局面的战术意图。服务端检查复盘归属并重放已保存的推荐走法。教练收到当前 FEN 和对应的关键时刻，能够解释为什么某步棋值得考虑。进行中的 Lichess 对局会阻止教练和独立局面分析请求。
 
 ### 用什么工具搭建 Agent
 
-Agent 主链路使用：
+产品与独立工具实验涉及以下模块。
 
 - LangChain 1.5.3：`createAgent` 创建 ReAct Agent，`tool` 包装领域工具；
 - `@langchain/core` 1.2.2：`AIMessage`、`BaseMessage`、`ToolMessage` 消息抽象；
@@ -63,42 +57,31 @@ Agent 主链路使用：
 
 ### 30 秒版本
 
-Chess Agent 是一个本地优先的国际象棋智能体平台。我使用 LangChain 和 Ollama/Qwen3 搭建 ReAct Agent，让模型负责理解意图、规划和选择工具；Lichess、chess.js、Stockfish 和领域服务负责权威状态、规则与计算。项目有 14 个结构化工具，并在工具执行层实现权限、幂等、revision、公平策略和审计。它支持自然语言下棋、完成局复盘、战术训练，以及 Web、CLI 和桌面端交互。
+Chess Agent 把 Web、微信小程序和本地模型接在同一个棋类服务上。用户可以对弈、刷题、学习开局，复盘时还能让教练解释所选局面。服务端用 Lichess 确认棋局，用 chess.js 重放走法，用 Stockfish 计算变化，最后由模型用自然语言解释。
 
 ### 1～2 分钟版本
 
-Chess Agent 的目标是让用户通过自然语言完成下棋、复盘和训练。例如用户说“复盘我最近的一局”，LangChain Agent 会先选择 recent-games 工具，找到已完成棋局，再创建 Stockfish review job，根据工具 observation 组织回答，并通过 SSE 把分析进度和复盘结果推送到客户端。
+以复盘为例，用户在最近对局中选一盘已结束的标准棋。API 验证参与者身份后创建任务，客户端轮询进度。系统比较每步棋前后的评分，找出关键失误。服务重启时，带有对局编号的未完成任务可以复用已保存的引擎结果。
 
-LangChain 在这里承担模型编排：`createAgent` 构建 ReAct 循环，`ChatOllama` 连接本地 Qwen3，14 个领域工具通过 `tool` 注册，模型在 reasoning、action 和 observation 之间循环。项目同时保留自研 Runtime，通过环境变量切换，便于对比框架方案和控制底层行为。
+用户看到的棋盘可能已经进入引擎变化。此时客户端提交任务编号、原局面的半步序号和变化步数。教练只接收服务端重建的棋局证据。变化途中没有独立评分的局面，教练会说明证据范围。
 
-我没有把安全交给 Prompt。所有 LangChain 工具最终都进入同一个 `AgentToolExecutor`，重新校验输入、用户身份、棋局参与者、当前行棋方和版本。真人对局中，即使模型被提示注入诱导调用分析工具，执行层也会返回 `FORBIDDEN`。
-
-项目还包含本地 RAG、可插拔模型接口、异步 Stockfish worker、会话持久化、typed event protocol、行为评测和 LoRA 实验管线。当前共有 24 个测试文件、93 项测试；实测 88 项通过，5 项依赖真实 Ollama/Stockfish 的集成测试按环境跳过，TypeScript 检查通过。
+我还保留了独立的工具调用评测，用于验证模型能否正确选择工具、处理非法走法和拒绝不公平请求。另一个独立服务是 Lichess MCP，使用自己的 OAuth 和 PostgreSQL，提供账号绑定和只读棋类数据。
 
 ### 简历描述
 
-**Chess Agent｜TypeScript / LangChain / Ollama / Qwen3 / React / Fastify / Stockfish / Lichess**
+- 用 TypeScript、React、原生微信小程序和 Fastify 实现跨端对弈、复盘、刷题与开局学习。
+- 集成 Lichess OAuth PKCE、棋局版本校验、SSE 与增量快照，支持挑战和随机匹配。
+- 使用 Stockfish MultiPV 和棋谱重放构建复盘证据，支持针对引擎变化的教练问答。
+- 用行为评测单独验证 14 个工具的路由、授权与公平竞赛策略。
 
-- 基于 LangChain `createAgent`、`ChatOllama` 和 14 个结构化工具搭建 ReAct Agent，实现自然语言棋局控制、异步复盘与自适应谜题训练。
-- 设计模型与确定性服务分层：LLM 负责意图理解和工具路由，Lichess、chess.js 与 Stockfish 负责实时状态、规则和计算，降低幻觉与错误执行风险。
-- 实现统一 Tool Executor，在 LangChain 以下完成参数校验、权限控制、幂等、乐观并发、公平竞赛策略、审计与标准化错误恢复。
-- 集成本地 BM25 风格 RAG、System Policy、工作流 Skills、SSE typed events 和会话持久化；支持 LangChain Runtime 与自研 Runtime 可配置切换。
-- 建立单元、契约、行为及可选真实模型/引擎测试；当前 93 项测试中 88 项通过，5 项外部依赖测试按环境跳过。
+## 三、产品教练与独立工具实验
 
-## 三、LangChain Agent 的真实执行流程
+1. API 验证会话归属、频率限制和进行中对局。
+2. 如有复盘引用，服务端核对所有者、任务状态和变化范围。
+3. `ChessCoach` 加载最近 24 条有效会话消息，组合教练策略、复盘证据和可选 RAG 结果。
+4. 自研 Runtime 或 LangChain 在空工具列表下生成回答。API 保存历史并返回结果。
 
-1. API 接收用户消息并校验 bearer token、session ownership 和 rate limit。
-2. 服务端加载最多 100 条会话历史以及当前 active game/puzzle 状态。
-3. 本地 `KeywordRagRetriever` 根据问题检索 Top-K 语料。
-4. Runtime 将 System Policy、3 个 Skills 和 RAG 片段组装成 `systemPrompt`。
-5. `createLangChainTools` 把 14 个 `TOOL_DESCRIPTORS` 转换成 LangChain tools。
-6. `createAgent` 使用 `ChatOllama`、tools 和 systemPrompt 创建 ReAct Agent。
-7. `agent.invoke` 接收历史和本轮用户消息，模型输出回答或 Tool Call。
-8. Tool Call 进入 `AgentToolExecutor`，完成输入、权限、状态和公平策略校验。
-9. Lichess、Review、Puzzle 或 Stockfish 相关服务执行，并返回统一 `ToolResult`。
-10. 结果序列化成 ToolMessage/observation，LangChain 再次交给模型决策。
-11. Runtime 汇总 usage、trace、最终回答和推断出的 UI action。
-12. API 保存历史，发布 board/review/puzzle/agent typed events，并通过 SSE 推送。
+以下 LangChain 工具注册示例、第五节的工具清单和工具执行策略适用于独立实验。演示产品时请按第八节操作。
 
 ### LangChain 具体使用点
 
@@ -148,7 +131,7 @@ LangChain 在这里承担模型编排：`createAgent` 构建 ReAct 循环，`Cha
 |---|---|
 | Node.js 24 + TypeScript strict | 服务端运行时、类型安全和 ESM 模块 |
 | Fastify 5 | REST API、鉴权、限流和 SSE endpoint |
-| pnpm workspace | 管理 16 个 workspace 项目和内部依赖 |
+| pnpm workspace | 管理工作区项目和内部依赖 |
 | chess.js 1.4 | SAN/UCI/FEN 处理和合法棋步验证 |
 | Stockfish + UCI | MultiPV、centipawn/mate 分析和最佳路线 |
 | Lichess API | OAuth、历史棋局、挑战、下棋和实时 NDJSON stream |
@@ -249,26 +232,25 @@ LangChain 使用 recursion limit 和 AbortSignal；Runtime 设置 8 步目标、
 - LangChain 当前仅支持 Ollama，OpenAI 仍走自研 Runtime。
 - 当前使用 `createAgent`，没有使用 LangGraph 的显式 StateGraph、checkpoint 或 durable execution。
 - Token 预算在 LangChain invoke 后检查，尚不是严格的运行中 token 截断。
-- trace 接口存在，但 API 当前使用 `MemoryTraceSink`，生产级 tracing/dashboard 尚待接入。
+- API 记录教练请求编号、场景、耗时、步数、令牌用量或失败代码。运行时的详细事件仍用 `MemoryTraceSink`，生产级追踪和仪表盘尚待接入。
 - RAG 是 BM25 风格词法检索，不是 embedding/vector RAG。
 - 本地状态仍包含内存和文件实现，PostgreSQL/Redis 是目标架构。
 - LoRA smoke 管线已跑通，但小模型没有通过 Agent 验收，未用于默认服务。
-- MCP 尚未接入。
+- 独立的 [Lichess MCP 服务](../apps/lichess-mcp/README.md) 已实现，产品教练未接入该服务。
 
 后续优先级：
 
 1. 将 LangChain 设为经过完整 live eval 后的默认 Runtime；
 2. 使用 LangChain callbacks 接入持久 tracing、实时 token 和 latency 指标；
 3. 增加 LangChain + Ollama 的稳定 live regression dataset；
-4. 为长复盘任务增加持久队列和进程重启恢复；
+4. 将已有的单机复盘恢复扩展到分布式任务队列；
 5. 根据 RAG 召回评测决定是否升级 hybrid retrieval；
-6. 工具 Schema 稳定并出现第二消费者后再增加 MCP adapter。
+6. 在独立 MCP 服务上扩展客户端兼容性测试。
 
 ## 八、5 分钟演示顺序
 
-1. 展示环境变量 `AGENT_FRAMEWORK=langchain` 与 `MODEL_PROVIDER=ollama`。
-2. 输入“帮我开一局执白的电脑棋”，展示 LangChain 选择 `create_game`。
-3. 输入“走 e4”，解释 Tool Call、revision 和 chess.js 校验。
-4. 输入“复盘最近完成的一局”，解释多个工具与异步 Stockfish job。
-5. 在真人进行中对局请求最佳着法，展示执行层 `FORBIDDEN`。
-6. 展示 `langchain.ts`、`agent-tools` 和 behavior eval，分别对应编排、安全边界和可验证性。
+1. 从账号页连接 Lichess，展示浏览器会话与微信会话的区别。
+2. 在复盘页选择已结束的标准棋，运行 Stockfish 分析。
+3. 选择失误并前进到引擎变化，请教练解释当前局面。
+4. 在对弈页演示用时选择和合法走子，说明实战期间教练如何暂停服务。
+5. 展示独立工具评测和 MCP 的授权边界。

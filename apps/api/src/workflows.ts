@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { ChessRules } from "@chess-agent/chess-domain";
 import { PlatformError, type ChessPlatform, type VersionedGame } from "@chess-agent/platform-adapter";
 import type { PuzzleService } from "@chess-agent/puzzle";
-import type { GameReviewService } from "@chess-agent/review";
+import type { CriticalMoment, GameReviewService } from "@chess-agent/review";
 import type { GameId, JobId, PuzzleId, SessionId, UserId } from "@chess-agent/shared-types";
 import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, type Authenticator } from "./http.js";
 import type { GameSyncService, SessionEventStore } from "./index.js";
@@ -13,6 +13,14 @@ export interface ProductWorkflows {
   readonly reviews: (userId: UserId) => Pick<GameReviewService, "startReview" | "getJob">;
   readonly puzzles: Pick<PuzzleService, "createPuzzle" | "getPuzzle" | "getHint" | "trainingProfile">;
   readonly hasOngoingGames: (userId: UserId) => Promise<boolean>;
+}
+
+export function reviewLine({ ply, fenBefore, bestLine }: CriticalMoment) {
+  const rules = new ChessRules(fenBefore);
+  return { ply, positions: bestLine.map((move) => {
+    const played = rules.makeMove(move);
+    return { fen: played.fenAfter, san: played.san, uci: played.uci };
+  }) };
 }
 
 export function registerWorkflows(
@@ -211,13 +219,7 @@ export function registerWorkflows(
     const job = await workflows.reviews(userId).getJob(jobId, userId);
     if (request.query === null || typeof request.query !== "object" || !("variations" in request.query) || request.query.variations !== "true" ||
         job.status !== "succeeded" || job.result === undefined) return job;
-    const lines = job.result.criticalMoments.map(({ ply, fenBefore, bestLine }) => {
-      const rules = new ChessRules(fenBefore);
-      return { ply, positions: bestLine.map((move) => {
-        const played = rules.makeMove(move);
-        return { fen: played.fenAfter, san: played.san, uci: played.uci };
-      }) };
-    });
+    const lines = job.result.criticalMoments.map(reviewLine);
     return { ...job, lines };
   });
 

@@ -14,10 +14,11 @@
   ],
   "scripts": {
     "build": "tsc -b && pnpm --filter @chess-agent/web build",
+    "build:miniprogram": "node scripts/build-miniprogram.mjs",
     "check": "tsc -b --pretty false",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:stockfish": "RUN_STOCKFISH_INTEGRATION=true vitest run services/engine/src/stockfish.integration.test.ts",
+    "test:stockfish": "RUN_STOCKFISH_INTEGRATION=true vitest run services/engine/src/stockfish.integration.test.ts services/review/src/index.test.ts",
     "test:ollama": "RUN_OLLAMA_INTEGRATION=true vitest run packages/agent-runtime/src/ollama.integration.test.ts",
     "eval": "vitest run evaluations",
     "harness:agent": "vitest run evaluations/agent-quality-harness.test.ts",

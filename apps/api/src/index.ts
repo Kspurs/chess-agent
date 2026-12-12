@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
-import type { AgentRunResult } from "@chess-agent/agent-runtime";
+import { AgentRuntimeError, type AgentRunResult } from "@chess-agent/agent-runtime";
 import { ChessRules, parseFen, type Fen } from "@chess-agent/chess-domain";
 import { EVENT_PROTOCOL_VERSION, type PlatformEvent } from "@chess-agent/event-protocol";
 import type { ReviewArtifact } from "@chess-agent/review";
@@ -9,7 +9,7 @@ import { registerAccounts, type AccountApiOptions } from "./accounts.js";
 import { createNewsReader } from "./news.js";
 import { openings } from "./openings.js";
 import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, workflowError } from "./http.js";
-import { registerWorkflows, type ProductWorkflows } from "./workflows.js";
+import { registerWorkflows, reviewLine, type ProductWorkflows } from "./workflows.js";
 import { registerSeeks } from "./seeks.js";
 
 export type { Authenticator } from "./http.js";
@@ -19,7 +19,11 @@ export interface AgentRunRequest {
   readonly userId: UserId;
   readonly sessionId: SessionId;
   readonly message: string;
-  readonly reviewContext?: { readonly artifact: ReviewArtifact; readonly ply?: number };
+  readonly reviewContext?: {
+    readonly artifact: ReviewArtifact;
+    readonly ply?: number;
+    readonly variation?: { readonly step: number; readonly fen: Fen };
+  };
 }
 
 export interface AgentRunner {
@@ -162,8 +166,6 @@ export function createApi(options: ApiOptions): FastifyInstance {
     if (owner !== undefined && owner !== userId) throw new ApiHttpError(403, "FORBIDDEN", "Session belongs to another user");
     owners.set(sessionId, userId);
 
-    options.log?.(`[agent] start session=${sessionId} request=${request.id}`);
-
     await requireAnalysisAllowed(userId, options.workflows);
     let context: AgentRunRequest["reviewContext"];
     if (body.review !== undefined) {
@@ -179,13 +181,35 @@ export function createApi(options: ApiOptions): FastifyInstance {
         throw new ApiHttpError(400, "BAD_REQUEST", "The selected position is not in the review");
       }
       context = { artifact: job.result, ...(ply === undefined ? {} : { ply }) };
+      if (reviewContext.variationStep !== undefined) {
+        const moment = ply === undefined ? undefined : job.result.criticalMoments.find((entry) => entry.ply === ply + 1);
+        if (!moment) throw new ApiHttpError(400, "BAD_REQUEST", "Select a critical moment for the variation");
+        const step = requireInteger(reviewContext.variationStep, "variationStep", 1, moment.bestLine.length);
+        const { fen } = reviewLine(moment).positions[step - 1]!;
+        context = { ...context, variation: { step, fen } };
+      }
     }
-    const result = await options.agent.run({
-      requestId: request.id, userId, sessionId, message,
-      ...(context === undefined ? {} : { reviewContext: context })
-    });
-    const toolNames = result.messages.flatMap((entry) => entry.role === "assistant" ? (entry.toolCalls ?? []).map((call) => call.name) : []);
-    options.log?.(`[agent] complete session=${sessionId} steps=${result.steps} tools=${toolNames.join(",") || "none"} request=${request.id}`);
+    const started = Date.now();
+    const mode = context?.variation ? "variation" : context ? "review" : "chat";
+    const trace = `request=${request.id} mode=${mode}`;
+    options.log?.(`[agent] start ${trace}`);
+    let result: AgentRunResult;
+    try {
+      result = await options.agent.run({
+        requestId: request.id, userId, sessionId, message,
+        ...(context === undefined ? {} : { reviewContext: context })
+      });
+    } catch (error) {
+      const code = error instanceof AgentRuntimeError ? error.code : "INTERNAL";
+      options.log?.(`[agent] failed ${trace} durationMs=${Date.now() - started} code=${code}`);
+      if (code === "TIMEOUT") throw new ApiHttpError(504, code, "The coach timed out. Please try again.");
+      if (code === "MODEL_FAILURE" || code === "INVALID_MODEL_OUTPUT") {
+        throw new ApiHttpError(502, code, "The coach is temporarily unavailable. Please try again.");
+      }
+      throw error;
+    }
+    const { inputTokens, outputTokens } = result.usage;
+    options.log?.(`[agent] complete ${trace} durationMs=${Date.now() - started} steps=${result.steps} inputTokens=${inputTokens} outputTokens=${outputTokens}`);
     publishToolEvents(events, sessionId, userId, result);
     for (const gameId of activeGameReferences(result)) options.gameSync?.watch(userId, sessionId, gameId, events);
     for (const jobId of startedReviewReferences(result)) options.agent.watchReview?.(userId, sessionId, jobId, events);

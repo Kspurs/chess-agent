@@ -1,8 +1,16 @@
 const { apiBaseUrl } = require("../config");
 
-const tokenKey = "chess-wechat-session-v1";
+const tokenKey = "chess-wechat-session-v2:" + apiBaseUrl;
 let token;
+let coachTimeoutMs;
 let pendingLogin;
+
+function useSession(session) {
+  token = session?.token || "";
+  // Allow time for the fair-play check, loading review data and the response.
+  const timeout = session?.agentTimeoutMs;
+  coachTimeoutMs = (Number.isSafeInteger(timeout) && timeout > 0 ? timeout : 300000) + 30000;
+}
 
 function call(path, data, authorization) {
   return new Promise((resolve, reject) => {
@@ -11,16 +19,17 @@ function call(path, data, authorization) {
       method: data === undefined ? "GET" : "POST",
       header: { "content-type": "application/json", ...(authorization ? { Authorization: "Bearer " + authorization } : {}) },
       ...(data === undefined ? {} : { data }),
-      timeout: path === "/v1/agent/runs" ? 150000 : 15000,
+      timeout: path === "/v1/agent/runs" ? coachTimeoutMs : 15000,
       success({ statusCode, data: body }) {
         if (statusCode >= 200 && statusCode < 300) resolve(body);
         else {
-          const error = new Error(body?.error?.message || (statusCode === 404 ? "服务暂未配置或数据已失效" : "请求未成功，请重试"));
+          const message = body?.error?.code === "TIMEOUT" ? "教练回复超时，请稍后重试" : body?.error?.message;
+          const error = new Error(message || (statusCode === 404 ? "服务暂未配置或数据已失效" : "请求未成功，请重试"));
           error.status = statusCode;
           reject(error);
         }
       },
-      fail: () => reject(new Error("网络连接失败，请重试"))
+      fail: (error) => reject(new Error(/timeout/i.test(error?.errMsg || "") ? "请求超时，请稍后重试" : "网络连接失败，请重试"))
     });
   });
 }
@@ -35,8 +44,8 @@ function login() {
   }).then((code) => call("/v1/miniprogram/session", { code }))
     .then((session) => {
       if (!session?.token) throw new Error("服务器未返回微信会话");
-      token = session.token;
-      wx.setStorage({ key: tokenKey, data: token });
+      useSession(session);
+      wx.setStorage({ key: tokenKey, data: { token, agentTimeoutMs: session.agentTimeoutMs } });
       return token;
     }).finally(() => { pendingLogin = undefined; });
   return pendingLogin;
@@ -44,8 +53,8 @@ function login() {
 
 async function api(path, data) {
   if (token === undefined) {
-    try { token = wx.getStorageSync(tokenKey) || ""; }
-    catch { token = ""; }
+    try { useSession(wx.getStorageSync(tokenKey)); }
+    catch { useSession(null); }
   }
   const current = token || await login();
   try {
