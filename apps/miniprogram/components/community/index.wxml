@@ -1,0 +1,88 @@
+<template name="vote">
+  <view class="vote">
+    <button disabled="{{busy}}" aria-label="赞同" class="{{entry.vote === 1 ? 'on' : ''}}" bindtap="interact"
+      data-id="{{id}}" data-comment-id="{{commentId}}" data-action="vote" data-value="{{entry.vote === 1 ? 0 : 1}}">↑</button>
+    <text>{{entry.score}}</text>
+    <button disabled="{{busy}}" aria-label="反对" class="{{entry.vote === -1 ? 'on' : ''}}" bindtap="interact"
+      data-id="{{id}}" data-comment-id="{{commentId}}" data-action="vote" data-value="{{entry.vote === -1 ? 0 : -1}}">↓</button>
+  </view>
+</template>
+<template name="card">
+  <view class="panel post">
+    <view class="meta"><text>{{post.topic}}</text> · {{post.author}}{{post.mine ? '（我）' : ''}} · {{post.date}}</view>
+    <view data-id="{{post.id}}" bindtap="open">
+      <view class="section-heading">{{post.title}}</view>
+      <view class="body">{{post.text}}</view>
+    </view>
+    <view class="controls">
+      <template is="vote" data="{{entry: post, id: post.id, busy: busy}}" />
+      <button wx:if="{{!expanded}}" disabled="{{busy}}" data-id="{{post.id}}" bindtap="open">{{post.commentCount}} 条评论</button>
+      <button class="{{post.saved ? 'saved' : ''}}" disabled="{{busy}}" data-id="{{post.id}}" data-action="save"
+        data-value="{{!post.saved}}" bindtap="interact">{{post.saved ? '★ 已收藏' : '☆ 收藏'}}</button>
+      <button wx:if="{{post.mine}}" disabled="{{busy}}" data-id="{{post.id}}" data-action="delete" bindtap="interact">删除</button>
+    </view>
+  </view>
+</template>
+
+<view class="row">
+  <button wx:if="{{thread || composing}}" class="action" disabled="{{busy}}" bindtap="back">‹ 返回帖子</button>
+  <block wx:else>
+    <view><view class="heading">棋友社区</view><view class="caption">{{viewer || '浏览无需登录，发帖时微信登录'}}</view></view>
+    <button class="action primary" bindtap="compose" disabled="{{busy || !topics.length}}">＋ 发帖</button>
+  </block>
+</view>
+<view wx:if="{{error}}" class="caption danger-text">{{error}}</view>
+<view wx:if="{{busy}}" class="caption">正在处理…</view>
+<form wx:if="{{composing}}" bindsubmit="publish">
+  <picker range="{{topics}}" value="{{chosen}}" data-field="chosen" bindchange="type">
+    <view class="field">{{topics[chosen]}} ▾</view>
+  </picker>
+  <input class="field" name="title" placeholder="想和棋友讨论什么？" maxlength="100" />
+  <textarea class="field editor" name="text" placeholder="补充棋局背景、走法或你的看法…" maxlength="4000" />
+  <view class="caption">内容公开，请勿发布私人联系方式或正在进行的对局求助。</view>
+  <button class="action primary" form-type="submit" disabled="{{busy}}">发布帖子</button>
+</form>
+<block wx:elif="{{thread}}">
+  <template is="card" data="{{post: thread, expanded: true, busy: busy}}" />
+  <view class="row"><view class="section-heading">讨论 · {{thread.commentCount}}</view>
+    <button class="action" data-id="{{thread.id}}" data-refresh="{{true}}" bindtap="open" disabled="{{busy}}">刷新</button>
+  </view>
+  <view wx:if="{{parent}}" class="caption" bindtap="reply">回复 {{parent.author}} · 取消回复 ×</view>
+  <textarea class="field comment" maxlength="800" focus="{{!!parent}}" placeholder="说说你的思路…" data-field="comment" value="{{comment}}" bindinput="type" />
+  <button class="action primary" disabled="{{busy || !comment}}" bindtap="submitComment">{{parent ? '发布回复' : '发表评论'}}</button>
+  <view wx:for="{{thread.comments}}" wx:key="id" class="reply" style="margin-left: {{item.indent}}rpx">
+    <view class="meta" wx:if="{{item.deleted}}">评论已删除</view>
+    <block wx:else>
+      <view class="meta">{{item.author}}{{item.mine ? '（我）' : ''}}<text wx:if="{{item.replyTo}}"> 回复 {{item.replyTo}}</text> · {{item.date}}</view>
+      <view class="body">{{item.text}}</view>
+      <view class="controls">
+        <template is="vote" data="{{entry: item, id: thread.id, commentId: item.id, busy: busy}}" />
+        <button bindtap="reply" data-id="{{item.id}}" disabled="{{busy}}">回复</button>
+        <button wx:if="{{item.mine}}" bindtap="interact" data-id="{{thread.id}}" data-comment-id="{{item.id}}" data-action="delete" disabled="{{busy}}">删除</button>
+      </view>
+    </block>
+  </view>
+</block>
+<block wx:else>
+  <view class="row search">
+    <input class="field" placeholder="搜索标题或正文" maxlength="80" value="{{query}}" data-field="query"
+      bindinput="type" confirm-type="search" bindconfirm="searchPosts" />
+    <button class="action" disabled="{{busy}}" bindtap="searchPosts">搜索</button>
+  </view>
+  <view class="row">
+    <picker disabled="{{busy}}" range="{{sections}}" value="{{section}}" data-field="section" bindchange="select">
+      <view class="field">{{sections[section]}} ▾</view>
+    </picker>
+    <button class="action" disabled="{{busy}}" bindtap="refresh">刷新</button>
+  </view>
+  <view class="actions">
+    <button wx:for="{{tabs}}" wx:key="*this" class="action {{index === tab ? 'primary' : ''}}" disabled="{{busy}}"
+      bindtap="select" data-field="tab" data-value="{{index}}">{{item}}</button>
+  </view>
+  <view class="panel caption" wx:if="{{!items.length && !busy && !error}}">{{tab === 3 ? '点击帖子下的星标，稍后再看。' : '这里还没有帖子，换个版块或分享你的想法吧。'}}</view>
+  <block wx:for="{{items}}" wx:key="id"><template is="card" data="{{post: item, expanded: false, busy: busy}}" /></block>
+  <view class="actions">
+    <button wx:if="{{offset}}" class="action" disabled="{{busy}}" data-field="offset" data-value="{{offset - 20}}" bindtap="select">上一页</button>
+    <button wx:if="{{more}}" class="action" disabled="{{busy}}" data-field="offset" data-value="{{offset + 20}}" bindtap="select">下一页</button>
+  </view>
+</block>

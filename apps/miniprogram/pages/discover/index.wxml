@@ -1,4 +1,11 @@
 <view class="screen discovery">
+  <view class="sections">
+    <button class="chip {{section === 'community' ? 'active' : ''}}" data-section="community" bindtap="selectSection">棋友社区</button>
+    <button class="chip {{section === 'videos' ? 'active' : ''}}" data-section="videos" bindtap="selectSection">精选视频</button>
+    <navigator class="chip" url="/pages/meetups/index">线下约棋与比赛 ›</navigator>
+  </view>
+  <view hidden="{{section !== 'community'}}"><community-feed /></view>
+  <block wx:if="{{section === 'videos'}}">
   <view class="intro">
     <view class="kicker">CHESS AGENT  /  影像选集</view>
     <view class="intro-title">发现好棋</view>
@@ -29,5 +36,6 @@
     <button class="action" bindtap="resetFilters">查看全部视频</button>
   </view>
   <view class="footnote">视频由原平台播放。复制链接后可在浏览器打开。</view>
+  </block>
   <navigator class="lesson-link" url="/pages/openings/index">想动手走几步？去学开局 ›</navigator>
 </view>

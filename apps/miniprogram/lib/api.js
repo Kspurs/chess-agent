@@ -51,12 +51,26 @@ function login() {
   return pendingLogin;
 }
 
-async function api(path, data) {
+function cachedToken() {
   if (token === undefined) {
     try { useSession(wx.getStorageSync(tokenKey)); }
     catch { useSession(null); }
   }
-  const current = token || await login();
+  return token;
+}
+
+async function browse(path) {
+  const current = cachedToken();
+  try { return await call(path, undefined, current); }
+  catch (error) {
+    if (!current || error.status !== 401) throw error;
+    if (token === current) token = "";
+    return call(path);
+  }
+}
+
+async function api(path, data) {
+  const current = cachedToken() || await login();
   try {
     return await call(path, data, current);
   } catch (error) {
@@ -74,4 +88,4 @@ function copy(text, title) {
   });
 }
 
-module.exports = { api, copy };
+module.exports = { api, browse, copy };

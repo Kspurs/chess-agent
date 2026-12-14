@@ -36,6 +36,18 @@ Keep `CREDENTIAL_ENCRYPTION_KEY_BASE64` stable to recover linked accounts and
 sessions. Changing the password in the file alone does not rotate an existing
 PostgreSQL role. Never commit or publish populated environment files.
 
+### Private Web on native systemd hosts
+
+For a native (non-Compose) API on 127.0.0.1:3000 with Caddy installed, the
+optional `chess-agent-web.service` serves a built `apps/web/dist` from
+`/opt/chess-agent/current` on **127.0.0.1:3082 only**. Keep
+`LOCAL_SESSION_ENABLED=false`. Install the unit in `/etc/systemd/system`,
+reload systemd and enable it after validating `Caddyfile.web-local`.
+Restart it with the API when switching releases. This is independent of the
+mini program gateway and does not expose the admin dashboard. With a local
+port forward to 127.0.0.1:3082, open `http://127.0.0.1:3082/#discover`.
+Browser OAuth still requires a reachable callback configured on the API.
+
 ### Providers
 
 - Set `WECHAT_APP_ID` and `WECHAT_APP_SECRET` for WeChat login. Build with
@@ -85,7 +97,8 @@ returned data, including any failures.
 | WeChat | TLS handshake to the login gateway when configured, without a user login |
 
 Only internal clients can call `/internal/*`. The monitor runs separately
-and persists samples in `monitor-data`. When the API stops, independent
+and persists samples in `monitor-data`. On native hosts set `MONITOR_HOST=127.0.0.1`
+to bind it only to loopback. In Compose leave it unset. When the API stops, independent
 probes continue and API-dependent checks become unknown. A Caddy or host
 outage also prevents access to the dashboard.
 

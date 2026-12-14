@@ -1,0 +1,18 @@
+{
+	admin off
+	auto_https off
+}
+
+http://127.0.0.1:3082, http://localhost:3082 {
+	bind 127.0.0.1
+	root * /opt/chess-agent/current/apps/web/dist
+	route {
+		@private path /v1/local/* /v1/system/* /internal/*
+		respond @private 404
+		@api path /health /v1/*
+		reverse_proxy @api 127.0.0.1:3000
+		header /index.html Cache-Control "no-cache"
+		header / Cache-Control "no-cache"
+		file_server
+	}
+}

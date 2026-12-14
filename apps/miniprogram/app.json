@@ -2,6 +2,7 @@
   "pages": [
     "pages/news/index",
     "pages/discover/index",
+    "pages/meetups/index",
     "pages/play/index",
     "pages/puzzles/index",
     "pages/openings/index",

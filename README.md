@@ -6,6 +6,8 @@ lessons, the chess coach, and connected accounts.
 | Feature | Implementation |
 | --- | --- |
 | News | The API aggregates FIDE and Lichess feeds. Web and WeChat show stories by source. |
+| Community | Web `#discover` and WeChat Discover share six boards, searchable discussions, threaded replies, votes and private bookmarks. A Web thread can be linked as `#discover/<post-id>`. |
+| Local events | Web `#meetups` and WeChat Discover support invitations, tournament sign-ups and organizer approval. Only the host and approved players see the contact field. |
 | Puzzles | The puzzle service selects puzzles, checks board moves, provides graduated hints, and persists progress. |
 | Play | The Lichess adapter handles OAuth, computer games, player challenges, matchmaking, correspondence, and live board and clock updates. |
 | Review | The review service analyzes completed games with Stockfish and returns progress, annotations, and key positions. |
@@ -64,6 +66,26 @@ Repeatable service and agent-quality harnesses are documented in
 
 To use the mobile news, training, play, and review features, import `apps/miniprogram` into WeChat
 Developer Tools. See the [mini program setup guide](apps/miniprogram/README.md).
+
+### Community and local events
+
+The API accepts guest reads at `/v1/community/posts`, `/v1/community/posts/:id`
+and `/v1/meetups`. Posting to a collection creates an entry. Posting to an ID
+performs a thread action (comment, vote, save, delete) or event action
+(apply, withdraw, approve, decline, cancel). Writes require a session and
+share a per-process limit of 30/minute per user. Web identities are bound to
+browser cookies, even in local chess account mode. Clearing cookies loses
+access to that identity. WeChat uses its own login. Do not enable the shared
+local chess account on a public server.
+
+The file store and PostgreSQL use one record per thread or event. The current
+feed ranks post summaries in memory, returns 20 posts per page, and accepts
+up to 200 comments per thread. Keep the credential encryption key stable:
+it protects event contacts and derives community aliases. Cancellation clears
+the stored contact. Event listings use Beijing time, hide started events from
+visitors and retain them for participants for 24 hours after the start. This
+visibility window does not delete historical records. Tournament registration
+does not perform pairings or scoring.
 
 ## Repository map
 

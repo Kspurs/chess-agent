@@ -71,6 +71,10 @@ importers:
       postgres:
         specifier: 3.4.9
         version: 3.4.9
+    devDependencies:
+      '@electric-sql/pglite':
+        specifier: 0.5.8
+        version: 0.5.8
 
   apps/cli: {}
 
@@ -128,6 +132,9 @@ importers:
       '@chess-agent/event-protocol':
         specifier: workspace:*
         version: link:../../packages/event-protocol
+      '@chess-agent/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
       react:
         specifier: ^19.2.7
         version: 19.2.7

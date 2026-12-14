@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { Accounts, type Connections } from "./Accounts.js";
 import { GameWorkspace } from "./GameWorkspace.js";
+import { Meetups } from "./Meetups.js";
+import { Community } from "./Community.js";
 import { Coach, News, Openings, PuzzleWorkspace } from "./Learning.js";
 import { requestJson } from "./index.js";
 import "./styles.css";
 
 const features = [
   ["news", "News"],
+  ["discover", "发现社区"],
   ["puzzles", "Puzzles"],
   ["play", "Play"],
+  ["meetups", "线下约棋"],
   ["review", "Review"],
   ["openings", "Openings"],
   ["coach", "Coach"],
@@ -18,6 +22,7 @@ type Feature = typeof features[number][0];
 
 function currentFeature(): Feature {
   const hash = window.location.hash.slice(1);
+  if (hash.startsWith("discover/")) return "discover";
   return features.find(([id]) => id === hash)?.[0] ?? "news";
 }
 
@@ -26,6 +31,9 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [connection, setConnection] = useState<Connections>({ lichessConnected: false });
   const [error, setError] = useState("");
+  useEffect(() => {
+    document.querySelector(".feature-nav [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [feature]);
   useEffect(() => {
     const onHashChange = () => setFeature(currentFeature());
     window.addEventListener("hashchange", onHashChange);
@@ -65,6 +73,8 @@ export function App() {
     </nav>
     {error && <div className="error" role="alert">{error}</div>}
     {feature === "news" && <News />}
+    {feature === "discover" && <Community ready={ready} />}
+    {feature === "meetups" && <Meetups ready={ready} />}
     {feature === "openings" && <Openings />}
     {feature === "accounts" && <Accounts connections={connection} ready={ready} onChange={setConnection} />}
     <div hidden={feature !== "puzzles"}><PuzzleWorkspace ready={ready} /></div>

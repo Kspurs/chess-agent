@@ -8,6 +8,9 @@
     "start:local": "node --env-file=../../infrastructure/.env dist/main.js",
     "lichess:import-token": "node --env-file=../../infrastructure/.env dist/import-lichess-token.js"
   },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.8"
+  },
   "dependencies": {
     "@chess-agent/agent-runtime": "workspace:*",
     "@chess-agent/agent-tools": "workspace:*",

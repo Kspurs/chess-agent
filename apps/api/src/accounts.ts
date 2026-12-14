@@ -19,6 +19,8 @@ export interface AccountApiOptions {
   readonly onLichessAccountChanged?: (userId: UserId) => void;
 }
 
+export const socialCookie = "chess_social_session";
+
 export function registerAccounts(app: FastifyInstance, options: AccountApiOptions): void {
   const mini = options.miniProgramSessions;
   if (mini !== undefined) {
@@ -40,9 +42,11 @@ export function registerAccounts(app: FastifyInstance, options: AccountApiOption
     const sessions = options.browserSessions;
     if (sessions === undefined) throw new ApiHttpError(503, "NOT_CONFIGURED", "Browser sessions are not configured");
     const current = browserSessionToken(request);
+    // The local chess account may be shared, but posts and private invitations never are.
     const cookie = options.localSessionToken === undefined
       ? sessions.cookie(sessions.issue(current))
-      : localCookie(options.localSessionToken, sessions.secure);
+      : [localCookie(options.localSessionToken, sessions.secure),
+          sessions.cookie(sessions.issue(browserSessionToken(request, socialCookie)), socialCookie)];
     reply.header("cache-control", "no-store").header("set-cookie", cookie);
     return { ready: true };
   });

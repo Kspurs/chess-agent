@@ -1,4 +1,5 @@
 <view class="screen">
+  <navigator class="panel row" url="/pages/meetups/index"><text class="section-heading">线下约棋与比赛</text><text>同城活动 ›</text></navigator>
   <view wx:if="{{error}}" class="panel caption danger-text">{{error}}</view>
   <view wx:if="{{notice}}" class="caption">{{notice}}</view>
   <view wx:if="{{!connected}}" class="panel">

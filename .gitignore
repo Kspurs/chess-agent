@@ -4,6 +4,7 @@ dist/
 dist-types/
 coverage/
 *.tsbuildinfo
+error.log
 .env
 .env.*
 infrastructure/.deploy.lock

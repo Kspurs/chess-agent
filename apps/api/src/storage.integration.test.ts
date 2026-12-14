@@ -39,6 +39,27 @@ it.skipIf(!TEST_POSTGRES_URL)("imports JSON once, serializes events and resumes 
       expect(await first.load(user, id)).toEqual(await legacy.load(user, id));
       expect(await first.loadPuzzleProgress()).toEqual(await legacy.loadPuzzleProgress());
       expect(await first.pendingReviewJobs()).toEqual(await legacy.pendingReviewJobs());
+      await first.insertPost({
+        id: "post", author: "author", topic: "综合讨论", title: "交流", text: "周末", createdAt: new Date().toISOString(),
+        commentCount: 0, comments: [], votes: {}, saves: []
+      });
+      await Promise.all([first, second].map((store, i) => store.changePost("post", (post) => ({
+        ...post!, votes: { ...post!.votes, [i]: 1 }
+      }))));
+      expect((await first.getPost("post"))?.votes).toEqual({ 0: 1, 1: 1 });
+      expect((await second.listPosts())[0]).not.toHaveProperty("comments");
+      await second.changePost("post", () => undefined);
+      expect(await first.getPost("post")).toBeUndefined();
+      await first.insertMeetup({
+        details: { id: "meetup", title: "周末", city: "上海", venue: "图书馆", hostName: "棋友", timeControl: "10+0",
+          notes: "", kind: "casual", startsAt: "2027-01-01T15:00", capacity: 2 },
+        owner: user, sealedContact: "encrypted", cancelled: false, applicants: []
+      });
+      await Promise.all([first, second].map((store, i) => store.changeMeetup("meetup", (meetup) => ({
+        ...meetup!, applicants: [...meetup!.applicants, { user: ("player" + i) as UserId, name: "棋友", ticket: String(i), approved: false }]
+      }))));
+      expect((await second.listMeetups("2027-01-01T00:00"))[0]?.applicants).toHaveLength(2);
+      expect(await first.listMeetups("2027-01-02T00:00")).toEqual([]);
       await first.delete(user);
       await first.set("other", "new");
       await Promise.all(Array.from({ length: 10 }, () => first.saveEvent(

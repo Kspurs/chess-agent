@@ -164,6 +164,8 @@ export async function createConfiguredApi(config: ServerConfig) {
   for (const pending of await state.pendingReviewJobs()) reviewsFor(pending.owner).restoreJob(pending);
   const app = createApi({
     authenticate: authenticator,
+    meetups: { store: state, key: config.credentialEncryptionKey },
+    community: { store: state, key: config.credentialEncryptionKey },
     ...(redis ? { takeCoachRequest: redisLimiter(redis) } : {}),
     browserSessions,
     ...(miniProgramSessions === undefined ? {} : { miniProgramSessions }),

@@ -1,0 +1,22 @@
+[Unit]
+Description=Chess Agent private Web frontend
+After=network.target chess-agent-api.service
+Wants=chess-agent-api.service
+
+[Service]
+User=caddy
+Group=caddy
+WorkingDirectory=/opt/chess-agent/current
+Environment=HOME=/var/lib/chess-agent-web
+ExecStart=/usr/bin/caddy run --config /opt/chess-agent/current/infrastructure/Caddyfile.web-local --adapter caddyfile
+StateDirectory=chess-agent-web
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

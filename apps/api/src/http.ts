@@ -5,6 +5,8 @@ import { ReviewServiceError } from "@chess-agent/review";
 import type { UserId } from "@chess-agent/shared-types";
 
 export interface Authenticator {
+  readonly cookieName?: string;
+  verifyCookie?(token: string): UserId | undefined;
   authenticate(authorization: string | undefined): Promise<UserId | undefined>;
 }
 
@@ -34,14 +36,20 @@ export function workflowError(error: unknown): ApiHttpError | undefined {
 export async function requireUser(request: FastifyRequest, authenticator: Authenticator): Promise<UserId> {
   const value = request.headers.authorization;
   const header = Array.isArray(value) ? value[0] : value;
-  const cookieToken = browserSessionToken(request);
-  const user = await authenticator.authenticate(header ?? (cookieToken === undefined ? undefined : `Bearer ${cookieToken}`));
+  const cookieToken = browserSessionToken(request, authenticator.cookieName);
+  const user = header === undefined && cookieToken !== undefined && authenticator.verifyCookie
+    ? authenticator.verifyCookie(cookieToken)
+    : await authenticator.authenticate(header ?? (cookieToken === undefined ? undefined : `Bearer ${cookieToken}`));
   if (user === undefined) throw new ApiHttpError(401, "UNAUTHENTICATED", "Authentication required");
   return user;
 }
 
-export function browserSessionToken(request: FastifyRequest): string | undefined {
-  return parseCookie(request.headers.cookie, "chess_agent_session");
+export async function optionalUser(request: FastifyRequest, auth: Authenticator) {
+  return request.headers.authorization || browserSessionToken(request, auth.cookieName) ? requireUser(request, auth) : undefined;
+}
+
+export function browserSessionToken(request: FastifyRequest, name = "chess_agent_session"): string | undefined {
+  return parseCookie(request.headers.cookie, name);
 }
 
 function parseCookie(header: string | undefined, name: string): string | undefined {

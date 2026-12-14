@@ -1,0 +1,74 @@
+<view class="screen meetups">
+  <view class="row">
+    <view class="heading">同城活动</view>
+    <button class="action primary" disabled="{{busy}}" bindtap="toggleForm">{{publishing ? '返回列表' : '＋ 发起活动'}}</button>
+  </view>
+  <view class="caption">北京时间 · 请选择公共场地。浏览无需登录，报名、发起和管理需要微信登录。</view>
+  <form wx:if="{{publishing}}" class="panel" bindsubmit="publish">
+    <view class="actions">
+      <button class="action {{!tournament ? 'primary' : ''}}" bindtap="selectKind" data-kind="casual">约棋友</button>
+      <button class="action {{tournament ? 'primary' : ''}}" bindtap="selectKind" data-kind="tournament">办比赛</button>
+    </view>
+    <input class="field" name="title" maxlength="60" placeholder="活动名称" />
+    <view class="row">
+      <picker mode="date" value="{{date}}" bindchange="pick" data-field="date"><view class="field">{{date || '选择日期'}} ▾</view></picker>
+      <picker mode="time" value="{{time}}" bindchange="pick" data-field="time"><view class="field">{{time}} ▾</view></picker>
+    </view>
+    <input class="field" name="hostName" maxlength="24" placeholder="发起人昵称" />
+    <input class="field" name="city" maxlength="32" placeholder="城市，如上海" />
+    <input class="field" name="venue" maxlength="120" placeholder="公共场馆和集合点，请勿填写家庭住址" />
+    <view class="caption">招募人数（不含发起人）</view>
+    <input class="field" name="capacity" type="number" value="{{tournament ? 16 : 1}}" />
+    <view class="caption">每局用时</view>
+    <input class="field" name="timeControl" maxlength="32" value="15+10" />
+    <block wx:if="{{tournament}}">
+      <picker range="{{formats}}" value="{{formatIndex}}" data-field="formatIndex" bindchange="pick">
+        <view class="field">赛制 · {{formats[formatIndex]}} ▾</view>
+      </picker>
+      <view class="caption">轮数</view><input class="field" name="rounds" type="number" value="5" />
+    </block>
+    <input class="field" name="notes" maxlength="240" placeholder="选填：棋力、棋具、比赛规则等" />
+    <input class="field" name="contact" maxlength="100" placeholder="联系方式：微信、电话或邮箱" />
+    <view class="caption">联系方式仅你和审核通过的棋友可见。其他内容公开，请勿填写隐私信息。</view>
+    <button class="action primary" disabled="{{busy}}" form-type="submit">{{tournament ? '发布比赛' : '发布约棋'}}</button>
+  </form>
+  <view wx:if="{{error}}" class="caption danger-text">{{error}}</view>
+  <view wx:if="{{notice}}" class="caption">{{notice}}</view>
+  <block wx:if="{{!publishing}}">
+    <view class="row">
+      <input class="field" placeholder="搜索城市" value="{{city}}" bindinput="search" />
+      <button class="action" disabled="{{busy}}" bindtap="refresh">刷新</button>
+    </view>
+    <view class="actions">
+      <button wx:for="{{filters}}" wx:key="*this" class="action {{index === filter ? 'primary' : ''}}"
+        disabled="{{busy}}" bindtap="selectFilter" data-index="{{index}}">{{item}}</button>
+    </view>
+    <view wx:if="{{busy}}" class="caption">正在处理…</view>
+    <view wx:if="{{!busy && !items.length && !error}}" class="panel caption">{{filter === 3 ? '还没有参与活动。' : '暂无匹配的活动。换个城市或来发起一场吧。'}}</view>
+    <view class="panel" wx:for="{{items}}" wx:key="id">
+      <view class="meta">{{item.kind === 'casual' ? '线下约棋' : '比赛'}} · {{item.state}}　{{item.badge}}</view>
+      <view class="section-heading">{{item.title}}</view>
+      <view>{{item.date}} · {{item.timeControl}}</view>
+      <view class="caption">{{item.city}} · {{item.venue}}</view>
+      <view wx:if="{{item.formatName}}" class="caption">{{item.formatName}} · {{item.rounds}} 轮</view>
+      <view class="caption">发起人：{{item.hostName}}　已确认 {{item.confirmed}} / {{item.capacity}} 人</view>
+      <view wx:if="{{item.notes}}" class="caption">{{item.notes}}</view>
+      <view wx:if="{{item.contact}}" class="field" data-contact="{{item.contact}}" bindtap="copyContact">联系：{{item.contact}} · 点此复制</view>
+      <block wx:if="{{item.role === 'host' && item.status !== 'cancelled'}}">
+        <view class="section-heading">报名名单 · {{item.applicants.length}}</view>
+        <view class="list-row" wx:for="{{item.applicants}}" wx:for-item="person" wx:key="ticket">
+          <view>{{person.name}}</view>
+          <text wx:if="{{person.approved}}">已通过</text>
+          <view wx:elif="{{item.active}}" class="actions">
+            <button class="action primary" disabled="{{busy || item.status === 'full'}}" data-id="{{item.id}}" data-action="approve" data-ticket="{{person.ticket}}" bindtap="manage">通过</button>
+            <button class="action" disabled="{{busy}}" data-id="{{item.id}}" data-action="decline" data-ticket="{{person.ticket}}" bindtap="manage">拒绝</button>
+          </view>
+        </view>
+      </block>
+      <view class="actions">
+        <button wx:if="{{item.role === 'visitor' && item.status === 'open'}}" class="action primary" disabled="{{busy}}" data-id="{{item.id}}" bindtap="apply">我要报名</button>
+        <button wx:if="{{item.active && item.role !== 'visitor'}}" class="action" disabled="{{busy}}" data-id="{{item.id}}" data-action="{{item.role === 'host' ? 'cancel' : 'withdraw'}}" bindtap="manage">{{item.role === 'host' ? '取消活动' : '撤回报名'}}</button>
+      </view>
+    </view>
+  </block>
+</view>

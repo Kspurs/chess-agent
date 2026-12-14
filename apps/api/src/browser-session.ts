@@ -25,8 +25,8 @@ export class BrowserSessions {
     return received.length === expected.length && timingSafeEqual(expected, received) ? match[1] as UserId : undefined;
   }
 
-  cookie(token: string): string {
-    return `chess_agent_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${lifetimeSeconds}${this.secure ? "; Secure" : ""}`;
+  cookie(token: string, name = "chess_agent_session"): string {
+    return `${name}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${lifetimeSeconds}${this.secure ? "; Secure" : ""}`;
   }
 
   #sign(claims: string): Buffer {

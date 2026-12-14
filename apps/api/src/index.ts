@@ -5,12 +5,14 @@ import { ChessRules, parseFen, type Fen } from "@chess-agent/chess-domain";
 import { EVENT_PROTOCOL_VERSION, type PlatformEvent } from "@chess-agent/event-protocol";
 import type { ReviewArtifact } from "@chess-agent/review";
 import type { EventId, JobId, SessionId, UserId } from "@chess-agent/shared-types";
-import { registerAccounts, type AccountApiOptions } from "./accounts.js";
+import { registerAccounts, socialCookie, type AccountApiOptions } from "./accounts.js";
 import { createNewsReader } from "./news.js";
 import { openings } from "./openings.js";
 import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, workflowError } from "./http.js";
 import { registerWorkflows, reviewLine, type ProductWorkflows } from "./workflows.js";
 import { registerSeeks } from "./seeks.js";
+import { registerMeetups, type MeetupStore } from "./meetups.js";
+import { registerCommunity, type CommunityStore } from "./community.js";
 
 export type { Authenticator } from "./http.js";
 
@@ -64,6 +66,8 @@ export interface PuzzleMoveService {
 }
 
 export interface ApiOptions extends AccountApiOptions {
+  readonly meetups?: { store: MeetupStore; key: Uint8Array };
+  readonly community?: { store: CommunityStore; key: Uint8Array };
   readonly agent: AgentRunner;
   readonly eventStore?: SessionEventStore;
   readonly rateLimitPerMinute?: number;
@@ -114,6 +118,17 @@ export function createApi(options: ApiOptions): FastifyInstance {
   app.get("/v1/openings", async () => ({ items: openings }));
 
   registerAccounts(app, options);
+  const socialAuth = options.localSessionToken === undefined ? options.authenticate : {
+    cookieName: socialCookie,
+    verifyCookie: (token: string) => options.browserSessions?.verify(token),
+    authenticate: (value: string | undefined) => options.authenticate.authenticate(value)
+  };
+  const writes = new UserRateLimiter(30, options.now);
+  function takeSocialWrite(user: UserId) {
+    if (!writes.take(user)) throw new ApiHttpError(429, "RATE_LIMITED", "操作过于频繁，请稍后重试");
+  }
+  if (options.meetups) registerMeetups(app, socialAuth, options.meetups.store, options.meetups.key, takeSocialWrite, options.now);
+  if (options.community) registerCommunity(app, socialAuth, options.community.store, options.community.key, takeSocialWrite, options.now);
 
   app.post("/v1/analysis/position", async (request) => {
     const userId = await requireUser(request, options.authenticate);

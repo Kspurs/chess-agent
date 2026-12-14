@@ -1,0 +1,4 @@
+.meetups .panel { word-break: break-all; }
+.meetups .row > picker, .meetups .row > input { flex: 1; min-width: 0; }
+.meetups .meta { font-size: 26rpx; color: #446249; font-weight: 700; }
+.meetups .heading { margin: 0; }

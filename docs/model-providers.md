@@ -56,7 +56,7 @@ MODEL_PROVIDER=openai-compatible
 AGENT_FRAMEWORK=custom
 MODEL_API_KEY=replace-with-agnes-key
 MODEL_BASE_URL=https://api.agnes-ai.cn/v1
-MODEL_NAME=agnes-2.0-flash
+MODEL_NAME=agnes-2.5-flash
 ```
 
 Then rebuild and start the API:

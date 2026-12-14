@@ -12,15 +12,17 @@ Puzzle progress and the last 10,000 audit records each use one aggregate row.
 Pending review records include the owner, game ID and job progress for restart
 recovery. Redis holds a 60-second sliding limit per hashed user ID.
 
-## Proposed normalized schema
+For the proposed WeChat account, personal profile, login streak and video history
+schema, see [会员数据库设计（中文）](member-database-zh.md). It is an executable
+design draft, not part of the version 1 startup migration.
+
+## Other proposed normalized aggregates
 
 The following tables describe a possible future schema. The separate
 Lichess MCP service already has its own PostgreSQL migrations.
 
 | Aggregate | Important fields | Retention/relationship |
 |---|---|---|
-| `users` | id, locale, rating, preferences | Root record; explicit deletion |
-| `provider_identities` | user_id, provider, provider_user_id, encrypted_token | Unique per provider account |
 | `conversations` | id, user_id, created_at | Owns ordered visible messages |
 | `sessions` | id, user_id, mode, active resource IDs, expires_at | Ephemeral projection, Redis-backed |
 | `games` | id, provider, provider_game_id, players, result, PGN | Immutable completed history |

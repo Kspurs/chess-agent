@@ -1,4 +1,6 @@
 import type { ChessComProfile, ChessComProfileStore } from "./chesscom.js";
+import type { Meetup, MeetupStore } from "./meetups.js";
+import type { CommunityStore, Post } from "./community.js";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -24,6 +26,8 @@ export interface AgentStateRepository {
 
 export interface StateFile {
   readonly version: 1;
+  readonly meetups?: Record<string, Meetup>;
+  readonly communityPosts?: Record<string, Post>;
   readonly encryptedRecords: Record<string, string>;
   readonly chessComProfiles?: Record<string, ChessComProfile>;
   readonly agentStates: Record<string, StoredAgentState>;
@@ -38,10 +42,53 @@ export interface StateFile {
 const EMPTY_STATE: StateFile = { version: 1, encryptedRecords: {}, agentStates: {} };
 
 /** Atomic, permission-restricted local persistence for the single-node MVP. */
-export class FileStateStore implements ChessComProfileStore, EncryptedRecordStore, AgentStateRepository, PuzzleProgressRepository, AuditSink, EngineAnalysisCache, ReviewArtifactRepository {
+export class FileStateStore implements CommunityStore, MeetupStore, ChessComProfileStore, EncryptedRecordStore, AgentStateRepository, PuzzleProgressRepository, AuditSink, EngineAnalysisCache, ReviewArtifactRepository {
   #tail: Promise<void> = Promise.resolve();
 
   constructor(private readonly path: string) {}
+
+  async listPosts() {
+    return Object.values((await this.#read()).communityPosts ?? {}).map(({ comments: _comments, ...summary }) => summary);
+  }
+
+  async getPost(id: string) {
+    const posts = (await this.#read()).communityPosts ?? {};
+    return Object.hasOwn(posts, id) ? posts[id] : undefined;
+  }
+
+  async insertPost(post: Post) {
+    await this.#mutate((state) => ({ ...state, communityPosts: { ...state.communityPosts, [post.id]: post } }));
+  }
+
+  async changePost(id: string, update: (post: Post | undefined) => Post | undefined) {
+    let result: Post | undefined;
+    await this.#mutate((state) => {
+      const communityPosts = { ...state.communityPosts };
+      result = update(Object.hasOwn(communityPosts, id) ? communityPosts[id] : undefined);
+      if (result) communityPosts[id] = result;
+      else delete communityPosts[id];
+      return { ...state, communityPosts };
+    });
+    return result;
+  }
+
+  async listMeetups(since: string) {
+    return Object.values((await this.#read()).meetups ?? {}).filter((m) => m.details.startsAt >= since);
+  }
+
+  async insertMeetup(item: Meetup) {
+    await this.#mutate((state) => ({ ...state, meetups: { ...state.meetups, [item.details.id]: item } }));
+  }
+
+  async changeMeetup(id: string, update: (item: Meetup | undefined) => Meetup) {
+    let result!: Meetup;
+    await this.#mutate((state) => {
+      const entries = state.meetups ?? {};
+      result = update(Object.hasOwn(entries, id) ? entries[id] : undefined);
+      return { ...state, meetups: { ...entries, [id]: result } };
+    });
+    return result;
+  }
 
   async get(key: string): Promise<string | undefined> {
     return (await this.#read()).encryptedRecords[key];

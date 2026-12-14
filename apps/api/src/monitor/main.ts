@@ -16,7 +16,7 @@ function sample() {
   if (current) return;
   current = monitor.sample().finally(() => { current = undefined; });
 }
-await app.listen({ host: "0.0.0.0", port: 3100 });
+await app.listen({ host: process.env.MONITOR_HOST ?? "0.0.0.0", port: 3100 });
 sample();
 const timer = setInterval(sample, monitor.intervalSeconds * 1000);
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

@@ -7,7 +7,9 @@ function matches(video, platform, keyword) {
 }
 
 Page({
-  data: { platforms, platform: "全部", query: "", videos: catalog },
+  data: { section: "community", platforms, platform: "全部", query: "", videos: catalog },
+
+  selectSection(event) { this.setData({ section: event.currentTarget.dataset.section }); },
 
   filter(platform, query) {
     const keyword = query.trim().toLowerCase();

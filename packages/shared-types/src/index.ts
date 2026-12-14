@@ -9,6 +9,60 @@ export type PuzzleId = Brand<string, "PuzzleId">;
 export type JobId = Brand<string, "JobId">;
 export type EventId = Brand<string, "EventId">;
 
+export const communityTopics = ["综合讨论", "开局研究", "战术训练", "对局复盘", "赛事交流", "同城棋友"] as const;
+export type Topic = typeof communityTopics[number];
+export interface ContributionView {
+  id: string;
+  author: string;
+  mine: boolean;
+  createdAt: string;
+  text: string;
+  score: number;
+  vote: -1 | 0 | 1;
+}
+export interface PostView extends ContributionView {
+  title: string;
+  topic: Topic;
+  commentCount: number;
+  saved: boolean;
+}
+export interface CommentView extends ContributionView {
+  parentId: string | null;
+  replyTo: string;
+  depth: number;
+  deleted: boolean;
+}
+export interface ThreadView extends PostView {
+  comments: CommentView[];
+}
+export interface CommunityFeed {
+  items: PostView[];
+  more: boolean;
+  viewer: string | null;
+  topics: readonly Topic[];
+}
+
+export interface MeetupView {
+  id: string;
+  kind: "casual" | "tournament";
+  title: string;
+  city: string;
+  venue: string;
+  /** Local wall time, YYYY-MM-DDTHH:mm, Asia/Shanghai. */
+  startsAt: string;
+  hostName: string;
+  capacity: number;
+  timeControl: string;
+  format?: "swiss" | "roundRobin" | "knockout";
+  rounds?: number;
+  notes: string;
+  confirmed: number;
+  status: "cancelled" | "started" | "full" | "open";
+  role: "host" | "pending" | "approved" | "visitor";
+  contact?: string;
+  applicants?: { ticket: string; name: string; approved: boolean }[];
+}
+
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 export function parseId<T extends string>(value: unknown, name: string): Brand<string, T> {

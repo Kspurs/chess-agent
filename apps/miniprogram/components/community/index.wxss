@@ -1,0 +1,15 @@
+.post, .reply { overflow-wrap: anywhere; word-break: break-word; }
+.meta { font-size: 24rpx; color: #526452; }
+.meta text, .controls .saved { color: #285433; font-weight: 700; }
+.body { margin: 14rpx 0; white-space: pre-wrap; font-size: 29rpx; line-height: 1.65; }
+.editor, .comment { width: 100%; box-sizing: border-box; height: 340rpx; }
+.comment { height: 165rpx; }
+.controls, .vote { display: flex; align-items: center; gap: 4rpx; }
+.controls { flex-wrap: wrap; }
+.controls button { margin: 0; color: #355341; background: transparent; padding: 14rpx; line-height: 1.4; font-size: 26rpx; }
+.controls button::after { border: 0; }
+.vote { font-size: 27rpx; background: #e7ebdf; border-radius: 28rpx; }
+.vote button { font-size: 32rpx; font-weight: 700; padding: 10rpx 20rpx; }
+.vote .on { background: #294c36; color: #fffdf5; border-radius: 28rpx; }
+.reply { padding: 16rpx 0 16rpx 18rpx; border-left: 4rpx solid #c6d2bd; margin-top: 22rpx; }
+.row picker, .search input { flex: 1; min-width: 0; }

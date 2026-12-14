@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "发现" }
+{ "navigationBarTitleText": "发现", "usingComponents": { "community-feed": "/components/community/index" } }
