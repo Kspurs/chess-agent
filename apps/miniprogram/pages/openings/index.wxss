@@ -5,3 +5,5 @@ page { background: #f5f3ea; color: #192920; font-family: system-ui, sans-serif; 
 .move-controls { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 0; }
 .move-controls button { margin: 0; font-size: 14px; }
 .move-controls text { font-size: 13px; }
+.variant { background: #fffdf5; border: 1px solid #dddfd0; padding: 10px; font-size: 14px; margin-bottom: 10px; border-radius: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.actions .action { padding: 10rpx 16rpx; }

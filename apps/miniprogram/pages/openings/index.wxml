@@ -5,15 +5,24 @@
     <button bindtap="loadLessons">重试</button>
   </view>
   <block wx:elif="{{lesson}}">
-    <picker mode="selector" range="{{lessons}}" range-key="nameZh" value="{{lessonIndex}}" bindchange="selectLesson">
+    <picker mode="selector" range="{{lessons}}" value="{{lessonIndex}}" bindchange="selectLesson">
       <view class="lesson-picker">{{lesson.eco}} · {{lesson.nameZh}} ▾</view>
     </picker>
     <view class="lesson-note">{{lesson.summaryZh}}</view>
+    <view wx:if="{{loadingLine}}" class="caption">加载路线中…</view>
+    <button wx:elif="{{lineError}}" class="action" bindtap="retryLines">{{lineError}}</button>
+    <picker wx:elif="{{lines.length}}" mode="selector" range="{{lines}}" value="{{lineIndex}}" bindchange="selectLine">
+      <view class="variant">{{lines.length}} 条路线 ▾ · {{lines[lineIndex]}}</view>
+    </picker>
+    <view wx:if="{{note}}" class="caption">{{note}}</view>
     <chess-board fen="{{fen}}" last-move="{{lastMove}}" />
     <view class="move-controls">
       <button bindtap="moveStep" data-delta="-1" disabled="{{step === 0}}">上一步</button>
       <text aria-live="polite">{{moveLabel}} · {{step}}/{{lesson.positions.length - 1}}</text>
       <button bindtap="moveStep" data-delta="1" disabled="{{step >= lesson.positions.length - 1}}">下一步</button>
+    </view>
+    <view class="actions">
+      <button wx:for="{{lesson.positions}}" wx:key="fen" class="action {{index === step ? 'primary' : ''}}" bindtap="jump" data-ply="{{index}}">{{item.san || '起点'}}</button>
     </view>
   </block>
 </view>

@@ -7,10 +7,11 @@ import type { ReviewArtifact } from "@chess-agent/review";
 import type { EventId, JobId, SessionId, UserId } from "@chess-agent/shared-types";
 import { registerAccounts, socialCookie, type AccountApiOptions } from "./accounts.js";
 import { createNewsReader } from "./news.js";
-import { openings } from "./openings.js";
+import { openingLines, openings, replayOpening } from "./openings.js";
 import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, workflowError } from "./http.js";
 import { registerWorkflows, reviewLine, type ProductWorkflows } from "./workflows.js";
 import { registerSeeks } from "./seeks.js";
+import { registerStrength, type StrengthOptions } from "./strength.js";
 import { registerMeetups, type MeetupStore } from "./meetups.js";
 import { registerCommunity, type CommunityStore } from "./community.js";
 
@@ -76,6 +77,7 @@ export interface ApiOptions extends AccountApiOptions {
   readonly onInternalError?: (error: unknown) => void;
   readonly gameSync?: GameSyncService;
   readonly positionAnalyzer?: PositionAnalyzer;
+  readonly strength?: StrengthOptions;
   readonly puzzleMoves?: PuzzleMoveService;
   readonly workflows?: ProductWorkflows;
   readonly log?: (message: string) => void;
@@ -115,9 +117,24 @@ export function createApi(options: ApiOptions): FastifyInstance {
     return reply.code(news.items.length ? 200 : 503).send(news);
   });
 
-  app.get("/v1/openings", async () => ({ items: openings }));
+  app.get<{ Querystring: { preview?: string } }>("/v1/openings", async (request) => ({
+    items: request.query.preview === "1" ? openings.slice(0, 1) : openings
+  }));
+  app.get<{ Querystring: { family?: string } }>("/v1/openings/lines", async (request, reply) => {
+    const { family } = request.query;
+    reply.header("Cache-Control", "public, max-age=3600");
+    return { items: family ? openingLines.filter((line) => line.familyId === family) : openingLines };
+  });
+  app.get<{ Querystring: { moves?: string } }>("/v1/openings/replay", async (request) => {
+    const line = openingLines.find((item) => item.moves === request.query.moves);
+    if (!line) throw new ApiHttpError(404, "NOT_FOUND", "未收录这条开局路线");
+    return { positions: replayOpening(line.moves) };
+  });
 
   registerAccounts(app, options);
+  if (options.strength) {
+    registerStrength(app, options.authenticate, options.strength, (user) => requireAnalysisAllowed(user, options.workflows), options.now);
+  }
   const socialAuth = options.localSessionToken === undefined ? options.authenticate : {
     cookieName: socialCookie,
     verifyCookie: (token: string) => options.browserSessions?.verify(token),

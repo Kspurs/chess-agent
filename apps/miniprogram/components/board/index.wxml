@@ -1,11 +1,16 @@
-<view class="board" aria-label="国际象棋棋盘">
+<view class="board theme-{{palette}}" aria-label="国际象棋棋盘">
   <view wx:for="{{squares}}" wx:key="square"
     class="square {{item.dark ? 'dark' : ''}} {{item.last ? 'last' : ''}} {{item.target ? 'target' : ''}} {{item.selected ? 'selected' : ''}}"
     data-square="{{item.square}}" bindtap="select" aria-label="{{item.label}}">
-    <text>{{item.piece}}</text>
+    <text wx:if="{{!shape}}">{{item.piece}}</text>
+    <text wx:elif="{{item.piece}}" class="token {{item.white ? 'white' : ''}} {{shape === 1 ? 'letter' : ''}}">{{shape === 1 ? item.letter : item.glyph}}</text>
     <text wx:if="{{index % 8 === 0}}" class="rank">{{item.rank}}</text>
     <text wx:if="{{index >= 56}}" class="file">{{item.file}}</text>
   </view>
+</view>
+<view class="appearance">
+  <picker range="{{palettes}}" value="{{palette}}" data-field="palette" bindchange="changeStyle">棋盘 · {{palettes[palette]}} ▾</picker>
+  <picker range="{{styles}}" value="{{shape}}" data-field="shape" bindchange="changeStyle">棋子 · {{styles[shape]}} ▾</picker>
 </view>
 <view wx:if="{{promotions.length}}" class="promotions" aria-label="升变选择">
   <button wx:for="{{promotions}}" wx:key="move" data-move="{{item.move}}" bindtap="promote">{{item.label}}</button>

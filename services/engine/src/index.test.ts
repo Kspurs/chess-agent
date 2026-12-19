@@ -38,6 +38,19 @@ describe("UCI analysis parsing", () => {
 });
 
 describe("StockfishAnalysisService", () => {
+  it("releases the worker after a transient failure and keeps batch samples out of the review cache", async () => {
+    const worker = vi.fn(async (input: AnalysisRequest) => analysis(input))
+      .mockRejectedValueOnce(new Error("worker unavailable"));
+    const cache = { getAnalysis: vi.fn(), setAnalysis: vi.fn() };
+    const service = new StockfishAnalysisService([{ analyze: worker }], cache);
+    await expect(service.analyzeTransient(request)).rejects.toThrow("unavailable");
+    await expect(service.analyzeTransient(request)).resolves.toMatchObject({ fen });
+    await service.analyzeTransient(request);
+    expect(worker).toHaveBeenCalledTimes(3);
+    expect(cache.getAnalysis).not.toHaveBeenCalled();
+    expect(cache.setAnalysis).not.toHaveBeenCalled();
+  });
+
   it("bounds concurrency and caches identical analysis", async () => {
     let active = 0;
     let maxActive = 0;

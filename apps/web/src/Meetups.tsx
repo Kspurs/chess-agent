@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MapPin, Plus, RefreshCw } from "lucide-react";
 import type { MeetupView } from "@chess-agent/shared-types";
 import { requestJson } from "./index.js";
 import "./meetups.css";
@@ -151,13 +152,13 @@ export function Meetups({ ready }: { ready: boolean }) {
     <div className="meetup-intro">
       <h1>线下约棋与比赛</h1>
       <p>找同城棋友，或亲自办一场比赛。所有时间均为北京时间。</p>
-      <button className="meetup-jump" onClick={() => document.getElementById("meetup-editor")?.scrollIntoView()}>＋ 发起活动</button>
+      <button className="meetup-jump" onClick={() => document.getElementById("meetup-editor")?.scrollIntoView()}><Plus size={15} />发起活动</button>
     </div>
     <div className="meetup-columns">
       <div ref={top} className="meetup-feed">
         <div className="meetup-tools">
           <input aria-label="按城市筛选" placeholder="搜索城市" type="search" value={city} onChange={(e) => setCity(e.target.value)} />
-          <button disabled={saving || !ready} onClick={() => { setNotice(""); setRevision((n) => n + 1); }}>刷新</button>
+          <button disabled={saving || !ready} onClick={() => { setNotice(""); setRevision((n) => n + 1); }}><RefreshCw size={15} />刷新</button>
         </div>
         <div className="meetup-switch">
           {(Object.keys(filters) as Filter[]).map((k) => <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{filters[k]}</button>)}
@@ -165,7 +166,7 @@ export function Meetups({ ready }: { ready: boolean }) {
         {error && <div className="error" role="alert">{error}</div>}
         {(notice || loading) && <p role="status">{loading ? "正在读取活动…" : notice}</p>}
         {!loading && !error && !visible.length && <div className="meetup-empty">
-          <span aria-hidden="true">♘ ♞</span>
+          <MapPin size={52} aria-hidden="true" />
           <h2>{filter === "mine" ? "还没有参与活动" : "暂无匹配的活动"}</h2>
           <p>{filter === "mine" ? "发起或报名后，在这里查看进度。" : "换个城市看看，或发起第一场约棋。"}</p>
         </div>}

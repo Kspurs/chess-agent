@@ -7,6 +7,7 @@
     "pages/puzzles/index",
     "pages/openings/index",
     "pages/account/index",
+    "pages/strength/index",
     "pages/game/index",
     "pages/review/index",
     "pages/coach/index"

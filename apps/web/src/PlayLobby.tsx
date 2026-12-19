@@ -41,7 +41,7 @@ export function PlayLobby({ busy, color, setColor, task, openGame }: {
       const data = await requestJson<Challenges>("/v1/challenges", undefined, signal);
       if (!signal?.aborted) { setChallenges(data); setError(""); }
     } catch (reason) {
-      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : "Could not load challenges");
+      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : "加载挑战失败");
     }
   }
 
@@ -95,57 +95,57 @@ export function PlayLobby({ busy, color, setColor, task, openGame }: {
       event.preventDefault();
       if (!tooFast) void task(start);
     }}>
-      <label>Opponent<select disabled={busy} value={mode} onChange={(event) => {
+      <label>对手<select disabled={busy} value={mode} onChange={(event) => {
         const next = event.target.value as Mode;
         setMode(next);
         if (next === "seek") { setMinutes(10); setIncrement(5); }
       }}>
-        <option value="computer">Lichess computer</option><option value="human">Challenge a player</option>
-        <option value="seek">Random opponent</option>
+        <option value="computer">Lichess 电脑</option><option value="human">挑战棋友</option>
+        <option value="seek">随机匹配</option>
       </select></label>
-      {mode !== "seek" && <label>Color<select disabled={busy} value={color} onChange={(event) => setColor(event.target.value === "black" ? "black" : "white")}>
-        <option value="white">White</option><option value="black">Black</option>
+      {mode !== "seek" && <label>执子<select disabled={busy} value={color} onChange={(event) => setColor(event.target.value === "black" ? "black" : "white")}>
+        <option value="white">白方</option><option value="black">黑方</option>
       </select></label>}
-      {mode === "computer" && <label>Computer level<select disabled={busy} value={level} onChange={(event) => setLevel(Number(event.target.value))}>
+      {mode === "computer" && <label>电脑等级<select disabled={busy} value={level} onChange={(event) => setLevel(Number(event.target.value))}>
         {Array.from({ length: 8 }, (_, index) => <option key={index}>{index + 1}</option>)}
       </select></label>}
       {mode === "human" && <>
-        <label>Lichess username<input disabled={busy} value={opponent} maxLength={64} required onChange={(event) => setOpponent(event.target.value)} /></label>
-        <label>Time control<select disabled={busy} value={byDay ? "days" : "clock"} onChange={(event) => setCorrespondence(event.target.value === "days")}>
-          <option value="clock">Real time</option><option value="days">Correspondence</option>
+        <label>Lichess 用户名<input disabled={busy} value={opponent} maxLength={64} required onChange={(event) => setOpponent(event.target.value)} /></label>
+        <label>计时方式<select disabled={busy} value={byDay ? "days" : "clock"} onChange={(event) => setCorrespondence(event.target.value === "days")}>
+          <option value="clock">实时对局</option><option value="days">通信棋</option>
         </select></label>
       </>}
-      {byDay ? <label>Days per turn<input type="number" min="1" max="14" required disabled={busy} value={days}
+      {byDay ? <label>每步天数<input type="number" min="1" max="14" required disabled={busy} value={days}
         onChange={(event) => setDays(Number(event.target.value))} /></label> : <>
-        <label>Minutes<input type="number" min="1" max="180" required disabled={busy} value={minutes}
+        <label>基础时间（分）<input type="number" min="1" max="180" required disabled={busy} value={minutes}
           onChange={(event) => setMinutes(Number(event.target.value))} /></label>
-        <label>Increment (s)<input type="number" min="0" max="60" required disabled={busy} value={increment}
+        <label>每步加秒<input type="number" min="0" max="60" required disabled={busy} value={increment}
           onChange={(event) => setIncrement(Number(event.target.value))} /></label>
       </>}
-      {mode !== "computer" && <label>Rating<select disabled={busy} value={rated ? "rated" : "casual"} onChange={(event) => setRated(event.target.value === "rated")}>
-        <option value="casual">Casual</option><option value="rated">Rated</option>
+      {mode !== "computer" && <label>计分方式<select disabled={busy} value={rated ? "rated" : "casual"} onChange={(event) => setRated(event.target.value === "rated")}>
+        <option value="casual">休闲</option><option value="rated">等级分</option>
       </select></label>}
-      {tooFast && <p role="alert">Choose a rapid or classical clock such as 10+5.</p>}
+      {tooFast && <p role="alert">请选择快棋或慢棋用时，例如 10+5。</p>}
       {seeking ? <>
-        <p role="status">Finding an opponent…</p>
-        <button type="button" onClick={() => search.current?.abort()}>Cancel search</button>
+        <p role="status">正在寻找对手…</p>
+        <button type="button" onClick={() => search.current?.abort()}>取消匹配</button>
       </> : <button disabled={busy || tooFast || (mode === "human" && !opponent.trim())} type="submit">
-        {mode === "seek" ? "Find opponent" : mode === "human" ? "Send challenge" : `Start ${minutes}+${increment} game`}
+        {mode === "seek" ? "开始匹配" : mode === "human" ? "发出挑战" : `开始对弈 · ${minutes}+${increment}`}
       </button>}
     </form>
     <section className="recent-games">
-      <div className="card-actions"><h2>Challenges</h2>
-        <button disabled={busy} onClick={() => void task(() => refresh())}>Refresh challenges</button>
+      <div className="card-actions"><h2>对弈邀请</h2>
+        <button disabled={busy} onClick={() => void task(() => refresh())}>刷新邀请</button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {challenges && !challenges.incoming.length && !challenges.outgoing.length && <p>No pending challenges.</p>}
+      {challenges && !challenges.incoming.length && !challenges.outgoing.length && <p>暂无待处理的邀请。</p>}
       {(["incoming", "outgoing"] as const).map((direction) => challenges?.[direction].map((challenge) =>
         <div className="card-actions challenge" key={challenge.id}>
-          <span>{direction === "incoming" ? "From" : "To"} {challenge.username} · {challenge.timeControl} · {challenge.variant} · {challenge.rated ? "Rated" : "Casual"}</span>
+          <span>{direction === "incoming" ? "来自" : "发给"} {challenge.username} · {challenge.timeControl} · {challenge.variant} · {challenge.rated ? "等级分" : "休闲"}</span>
           {direction === "incoming" ? <>
-            {challenge.variant === "standard" && <button disabled={busy} onClick={() => reply(challenge.id, "accept")}>Accept</button>}
-            <button disabled={busy} onClick={() => reply(challenge.id, "decline")}>Decline</button>
-          </> : <button disabled={busy} onClick={() => reply(challenge.id, "cancel")}>Withdraw</button>}
+            {challenge.variant === "standard" && <button disabled={busy} onClick={() => reply(challenge.id, "accept")}>接受</button>}
+            <button disabled={busy} onClick={() => reply(challenge.id, "decline")}>拒绝</button>
+          </> : <button disabled={busy} onClick={() => reply(challenge.id, "cancel")}>撤回</button>}
         </div>
       ))}
     </section>

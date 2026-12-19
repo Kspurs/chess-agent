@@ -1,5 +1,5 @@
 import type { GameId, UserId } from "@chess-agent/shared-types";
-import { Chess, validateFen } from "chess.js";
+import { Chess, DEFAULT_POSITION, validateFen } from "chess.js";
 
 export type Color = "white" | "black";
 export type GameStatus = "created" | "started" | "checkmate" | "stalemate" | "draw" | "resigned" | "aborted" | "finished";
@@ -9,6 +9,7 @@ export type San = string & { readonly __brand: "San" };
 export type UciMove = string & { readonly __brand: "UciMove" };
 export type Fen = string & { readonly __brand: "Fen" };
 export type Pgn = string & { readonly __brand: "Pgn" };
+export const STANDARD_START_FEN = DEFAULT_POSITION as Fen;
 
 export interface ChessMove {
   readonly ply: number;
@@ -173,6 +174,18 @@ export function validatePgn(value: unknown): Pgn {
     throw new TypeError("invalid PGN", { cause: error });
   }
   return value as Pgn;
+}
+
+/** Decode the played main line once, with a FEN for each ply from the normal starting position. */
+export function standardPgnMoves(pgn: string): ChessMove[] {
+  const chess = new Chess();
+  chess.loadPgn(pgn);
+  const moves = chess.history({ verbose: true });
+  if (moves[0]?.before !== DEFAULT_POSITION) throw new TypeError("expected a standard game with moves");
+  return moves.map((move, index) => {
+    if (move.san === "--") throw new TypeError("null move in game");
+    return { ply: index + 1, san: move.san as San, uci: parseUciMove(move.lan), fenAfter: move.after as Fen };
+  });
 }
 
 export function fenAfterPgnPly(pgn: string, ply: number): Fen {

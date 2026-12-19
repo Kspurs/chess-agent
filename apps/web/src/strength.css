@@ -1,0 +1,142 @@
+.strength-page,
+.strength-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  font-variant-numeric: tabular-nums;
+}
+
+.strength-page .strength-query {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+.strength-query > div:first-child {
+  padding: clamp(26px, 3.6vw, 56px);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.strength-intro h2 { font-size: 21px; line-height: 1.4; margin-bottom: 10px; }
+.strength-intro p { max-width: 29em; }
+.strength-query form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.strength-query .segments { grid-column: 1 / -1; }
+.strength-query .segments button { flex: 1; min-height: 36px; font-size: 14px; }
+.strength-query label { position: relative; display: flex; align-items: center; min-width: 0; }
+.strength-query label svg { position: absolute; left: 13px; color: var(--muted); pointer-events: none; }
+.strength-query input { padding-left: 38px; width: 100%; min-height: 43px; }
+.strength-query .primary { min-height: 43px; padding-inline: 18px; }
+.strength-query [role=alert], .strength-progress > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.strength-progress { font-size: 13px; color: var(--body); }
+.strength-progress b { color: var(--purple); }
+.strength-progress progress { display: block; width: 100%; height: 9px; margin-top: 6px; accent-color: var(--purple); }
+.strength-preview {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  padding: var(--card);
+  background: radial-gradient(ellipse at center, #ece9ff, #f8f8ff 68%, #fafbff);
+}
+.strength-page .strength-query.compact { grid-template-columns: minmax(0, 1fr); }
+.strength-query.compact > div { padding: var(--card); }
+.strength-query.compact form { grid-template-columns: auto minmax(0, 1fr) auto; }
+.strength-query.compact .segments { grid-column: auto; }
+.strength-query.compact .segments button { flex: auto; padding-inline: 20px; }
+
+.strength-chart { display: block; width: min(100%, 410px); margin: auto; color: var(--purple); }
+.strength-chart polygon { fill: #f7f6ff; stroke: #dad8ef; stroke-width: 1.2; }
+.strength-chart line { stroke: #dad8ef; }
+.strength-chart circle { fill: currentColor; stroke: white; stroke-width: 1.8; }
+.strength-chart text { fill: #48516c; font-size: 16px; font-weight: 500; }
+.strength-chart tspan { fill: currentColor; font-weight: 650; font-size: 17px; }
+.strength-chart .highlight text { fill: currentColor; font-weight: 650; }
+.strength-chart .highlight line { stroke: #aa9df6; stroke-width: 1.8; }
+.strength-preview polygon { fill: #fff3; stroke: #cac4f7; }
+.strength-preview line { stroke: #cac4f7; }
+.strength-preview text { fill: #594eb2; }
+
+.strength-results { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+.strength-overview { display: flex; flex-direction: column; gap: 10px; }
+.strength-player { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.strength-player h2 { font-size: 19px; margin-bottom: 3px; overflow-wrap: anywhere; }
+.strength-player > div:last-child { flex-shrink: 0; text-align: right; }
+.strength-player strong { display: block; font-size: 26px; line-height: 1.25; color: var(--purple); }
+.strength-player strong small { font-weight: 500; }
+.strength-record {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  padding: 10px 0;
+  color: var(--body);
+  background: #f7f8fc;
+  border-radius: 10px;
+}
+.strength-record span + span { border-left: 1px solid var(--line); }
+.strength-record b { font-size: 17px; }
+.strength-record span:first-child b { color: #008665; }
+.strength-record span:last-child b { color: #c15242; }
+.strength-overview > small { text-align: center; }
+.strength-skills .panel-title { margin-bottom: 9px; }
+.strength-skills .strength-row {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr) 2em 6em 15px;
+  gap: 10px;
+  min-height: 44px;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+  font-size: 14px;
+}
+.strength-skills .strength-row[aria-pressed=false]:not(:hover) { border-color: transparent; }
+.strength-row small, .strength-row strong { text-align: right; }
+.strength-row svg { color: var(--muted); }
+.strength-row[aria-pressed=true] svg { color: var(--purple); }
+.strength-track { overflow: hidden; height: 7px; background: #e6e7f2; border-radius: 5px; }
+.strength-track i { display: block; height: 100%; background: #9284f5; border-radius: inherit; }
+.strength-row[aria-pressed=true] i { background: var(--purple); }
+.strength-tip { padding: 15px; border-radius: 10px; margin-top: 15px; background: #f7f8fc; }
+.strength-tip h3, .strength-tip > div, .strength-example a { display: flex; align-items: center; gap: 7px; }
+.strength-tip h3 { margin-bottom: 6px; color: #5845cf; }
+.strength-tip p, .strength-tip > div { font-size: 13px; }
+.strength-tip > div { margin-top: 12px; flex-wrap: wrap; justify-content: space-between; }
+.strength-tip button { color: var(--purple); }
+.strength-page .strength-notes { font-size: 12px; color: var(--body); }
+.strength-example {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  width: min(490px, 94vw);
+  max-height: 94dvh;
+  color: inherit;
+  box-shadow: 0 18px 70px #171b363d;
+}
+.strength-example::backdrop { background: #171b3660; }
+.strength-example > div { padding: var(--card); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.strength-example h2 { overflow-wrap: anywhere; }
+.strength-example button { flex-shrink: 0; }
+.strength-example a { justify-self: start; }
+
+@media (max-width: 780px) {
+  .strength-page .strength-query, .strength-results { grid-template-columns: minmax(0, 1fr); }
+  .strength-query > div:first-child { padding: var(--card); }
+  .strength-preview { padding-block: 10px; }
+  .strength-preview .strength-chart { max-width: 340px; }
+}
+@media (max-width: 580px) {
+  .strength-query.compact form, .strength-query form { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+  .strength-query.compact .segments { grid-column: 1 / -1; }
+  .strength-query .primary { padding-inline: 12px; }
+  .strength-query .primary svg { display: none; }
+  .strength-query label svg { left: 9px; }
+  .strength-query input { padding-left: 30px; }
+  .strength-skills .strength-row { padding-inline: 7px; gap: 6px; font-size: 13px; }
+}

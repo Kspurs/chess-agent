@@ -92,6 +92,51 @@ export interface Job<T> {
   readonly error?: ApiError;
 }
 
+export type StrengthProvider = "lichess" | "chesscom";
+export type StrengthSkill = "opening" | "middlegame" | "endgame" | "tactics" | "defense" | "conversion";
+
+export interface StrengthDimension {
+  key: StrengthSkill;
+  label: string;
+  score: number | null;
+  samples: number;
+  description: string;
+  advice: string;
+  example?: {
+    url: string;
+    opponent: string;
+    color: "white" | "black";
+    moveNumber: number;
+    played: string;
+    best: string;
+    fenBefore: string;
+    bestUci: string;
+  };
+}
+
+export interface StrengthReport {
+  provider: StrengthProvider;
+  username: string;
+  generatedAt: string;
+  firstGameAt: string;
+  lastGameAt: string;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  positions: number;
+  depth: number;
+  overall: number | null;
+  dimensions: StrengthDimension[];
+}
+
+export interface StrengthJob extends Job<StrengthReport> {
+  provider: StrengthProvider;
+  username: string;
+  processed: number;
+  total: number;
+}
+
 export type ApiErrorCode =
   | "BAD_REQUEST"
   | "UNAUTHENTICATED"

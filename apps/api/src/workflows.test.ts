@@ -92,6 +92,14 @@ describe("product workflows", () => {
     try {
       const catalog = (await app.inject("/v1/openings")).json();
       expect(catalog.items.length).toBeGreaterThan(0);
+      expect((await app.inject("/v1/openings?preview=1")).json().items).toEqual([catalog.items[0]]);
+      const lines = (await app.inject("/v1/openings/lines?family=sicilian-defense")).json().items;
+      const najdorf = lines.find((row: { eco: string }) => row.eco === "B90");
+      expect(najdorf.name).toContain("Najdorf");
+      expect(najdorf.note).toContain("a6");
+      const replay = (await app.inject("/v1/openings/replay?moves=" + encodeURIComponent(najdorf.moves))).json();
+      expect(replay.positions.at(-1).san).toBe("a6");
+      expect((await app.inject("/v1/openings/replay?moves=bad")).statusCode).toBe(404);
       for (const lesson of catalog.items) {
         const rules = new ChessRules();
         expect(lesson.positions[0].fen).toBe(rules.state().fen);

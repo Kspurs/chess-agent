@@ -9,10 +9,10 @@ export interface Connections {
 }
 
 const outcomes: Record<string, string> = {
-  connected: "Lichess account connected.",
-  cancelled: "Lichess authorization was cancelled.",
-  failed: "Lichess authorization failed or expired. Start again.",
-  "session-expired": "The browser session expired during Lichess authorization. Start again from this browser."
+  connected: "已连接 Lichess 账号。",
+  cancelled: "已取消 Lichess 授权。",
+  failed: "授权失败或已过期，请重试。",
+  "session-expired": "会话已过期，请在此浏览器内重新授权。"
 };
 
 export function Accounts({ connections, ready, onChange }: {
@@ -42,7 +42,7 @@ export function Accounts({ connections, ready, onChange }: {
       const message = await action();
       if (message) setState({ message, error: false });
     } catch (reason) {
-      setState({ message: reason instanceof Error ? reason.message : "Account update failed. Try again.", error: true });
+      setState({ message: reason instanceof Error ? reason.message : "更新失败，请重试。", error: true });
     } finally {
       setBusy(false);
     }
@@ -54,32 +54,32 @@ export function Accounts({ connections, ready, onChange }: {
       const chessCom = await requestJson<NonNullable<Connections["chessCom"]>>("/v1/accounts/chesscom", { username });
       onChange({ ...connections, chessCom });
       setUsername("");
-      return "Chess.com profile linked.";
+      return "已关联 Chess.com 资料。";
     });
   }
 
   return <section className="feature-page accounts-page">
-    <h1>Connected accounts</h1>
+    <h1>账号连接</h1>
     {state.message && <p className={state.error ? "error" : "feature-status"} role={state.error ? "alert" : "status"}>{state.message}</p>}
     <div className="account-grid">
       <section className="account-card">
         <h2>Lichess</h2>
         {connections.lichessConnected && <p className="account-username">
-          <a href={`https://lichess.org/@/${encodeURIComponent(connections.username ?? "")}`} target="_blank" rel="noreferrer">{connections.username ?? "Connected"}</a>
+          <a href={`https://lichess.org/@/${encodeURIComponent(connections.username ?? "")}`} target="_blank" rel="noreferrer">{connections.username ?? "已连接"}</a>
         </p>}
-        <p>Authorize on Lichess to play games and review your Lichess match history.</p>
+        <p>授权后可以在线对弈，查看最近的棋局并使用 Stockfish 复盘。</p>
         <div className="card-actions">
-          <button disabled={!ready || busy} onClick={() => void run(async () => {
+          <button className="primary" disabled={!ready || busy} onClick={() => void run(async () => {
             const { authorizationUrl } = await requestJson<{ authorizationUrl: string }>("/v1/oauth/lichess/start", {});
             window.location.assign(authorizationUrl);
             return "";
-          })}>{connections.lichessConnected ? "Reauthorize Lichess" : "Authorize Lichess"}</button>
+          })}>{connections.lichessConnected ? "重新授权" : "连接 Lichess"}</button>
           {connections.lichessConnected && <button disabled={!ready || busy} onClick={() => void run(async () => {
             const { revoked } = await requestJson<{ revoked: boolean }>("/v1/accounts/lichess/disconnect", {});
             const { chessCom } = connections;
             onChange({ lichessConnected: false, ...(chessCom === undefined ? {} : { chessCom }) });
-            return revoked ? "Lichess account disconnected." : "Lichess account disconnected here. You can revoke access in Lichess settings.";
-          })}>Disconnect Lichess</button>}
+            return revoked ? "已断开 Lichess。" : "本地连接已断开，请在 Lichess 设置中撤销授权。";
+          })}>断开连接</button>}
         </div>
       </section>
 
@@ -88,19 +88,19 @@ export function Accounts({ connections, ready, onChange }: {
         {connections.chessCom && <p className="account-username">
           <a href={connections.chessCom.profileUrl} target="_blank" rel="noreferrer">{connections.chessCom.username}</a>
         </p>}
-        <p>Link a username to view its public profile. This connection has public profile access only.</p>
+        <p>关联公开资料后，可查看主页和<a href="#strength">分析棋力</a>。在线对弈和单局复盘需要连接 Lichess。</p>
         <form className="feature-form" onSubmit={linkChessCom}>
-          <label>Chess.com username<input value={username} maxLength={64} autoComplete="off" required
+          <label>Chess.com 用户名<input value={username} maxLength={64} autoComplete="off" required
             onChange={(event) => setUsername(event.target.value)} /></label>
-          <button disabled={!ready || busy || !username.trim()} type="submit">{connections.chessCom ? "Change profile" : "Link profile"}</button>
+          <button disabled={!ready || busy || !username.trim()} type="submit">{connections.chessCom ? "切换账号" : "关联资料"}</button>
         </form>
         {connections.chessCom && <div className="card-actions">
           <button disabled={!ready || busy} onClick={() => void run(async () => {
             await requestJson("/v1/accounts/chesscom/disconnect", {});
             const { lichessConnected, username: lichessUsername } = connections;
             onChange({ lichessConnected, ...(lichessUsername === undefined ? {} : { username: lichessUsername }) });
-            return "Chess.com profile unlinked.";
-          })}>Unlink Chess.com</button>
+            return "已解除关联。";
+          })}>解除关联</button>
         </div>}
       </section>
     </div>

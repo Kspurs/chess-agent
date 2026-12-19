@@ -1,0 +1,1 @@
+{ "navigationBarTitleText": "棋力分析", "usingComponents": { "chess-board": "/components/board/index" } }

@@ -143,7 +143,9 @@ export interface OpeningLesson {
   readonly id: string;
   readonly eco: string;
   readonly name: string;
+  readonly nameZh?: string;
   readonly summary: string;
+  readonly summaryZh?: string;
   readonly positions: readonly { readonly fen: string; readonly san?: string; readonly uci?: string }[];
 }
 

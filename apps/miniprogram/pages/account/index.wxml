@@ -16,5 +16,9 @@
       <button wx:if="{{candidate}}" class="action primary" disabled="{{busy}}" bindtap="confirm">确认绑定 {{candidate}}</button>
     </view>
   </view>
+  <navigator class="panel row" url="/pages/strength/index">
+    <view><view class="section-heading">棋力分析</view><view class="caption">Lichess 或 Chess.com · 最近 50 局</view></view>
+    <text>›</text>
+  </navigator>
   <navigator class="panel list-row" url="/pages/coach/index">棋类问答 <text>›</text></navigator>
 </view>

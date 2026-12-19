@@ -79,6 +79,14 @@ export class StockfishAnalysisService implements EngineService {
     return job;
   }
 
+  /** Batch samples share the worker pool without storing a job or cache entry per position. */
+  async analyzeTransient(input: AnalysisRequest): Promise<EngineAnalysis> {
+    const request = validateRequest(input);
+    const worker = await this.#acquire();
+    try { return await worker.analyze(request); }
+    finally { this.#release(worker); }
+  }
+
   async #run(jobId: JobId, request: AnalysisRequest): Promise<void> {
     const key = cacheKey(request);
     const cached = this.#cache.get(key) ?? await this.persistentCache?.getAnalysis(key).catch(() => undefined);

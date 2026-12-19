@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChessRules, IllegalMoveError, fenAfterPgnPly, opposite, parseFen, parseUciMove, validatePgn } from "./index.js";
+import { ChessRules, IllegalMoveError, fenAfterPgnPly, opposite, parseFen, parseUciMove, standardPgnMoves, validatePgn } from "./index.js";
 
 describe("chess value parsing", () => {
   it("accepts valid UCI moves and FEN values", () => {
@@ -24,6 +24,19 @@ describe("chess value parsing", () => {
 
   it("replays compact Lichess SAN move lists to a target ply", () => {
     expect(fenAfterPgnPly("d4 d5 c4 c6 Nc3 Nf6", 3)).toBe("rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2");
+  });
+
+  it("extracts the actual game through comments and variations with a position for every ply", () => {
+    const moves = standardPgnMoves("1. e4 {[%clk 0:04:59]} 1... e5 (1... d5) 2. Nf3 1-0");
+    expect(moves.map(({ uci }) => uci)).toEqual(["e2e4", "e7e5", "g1f3"]);
+    expect(moves).toEqual(standardPgnMoves("e4 e5 Nf3"));
+    expect(moves[2]).toMatchObject({ ply: 3, san: "Nf3", fenAfter: fenAfterPgnPly("e4 e5 Nf3", 3) });
+  });
+
+  it("rejects empty, illegal and nonstandard games in standard history", () => {
+    expect(() => standardPgnMoves("1-0")).toThrow();
+    expect(() => standardPgnMoves("e4 e3")).toThrow();
+    expect(() => standardPgnMoves('[SetUp "1"]\n[FEN "8/P6k/8/8/8/8/7K/8 w - - 0 1"]\n\n1. a8=Q 1-0')).toThrow();
   });
 });
 

@@ -1,10 +1,19 @@
 import { PlayLobby } from "./PlayLobby.js";
+import { ArrowRight, ArrowUpDown, BookOpen, ChevronRight, Clock3, Puzzle, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
-import type { PlatformEvent, ReviewMomentEvent, ReviewPositionEvent } from "@chess-agent/event-protocol";
+import type { PlatformEvent, ReviewMomentEvent } from "@chess-agent/event-protocol";
+import { displayEvaluation } from "./evaluation.js";
 import { Board, START_FEN } from "./Board.js";
 import { Coach } from "./Learning.js";
 import { ApiError, requestJson, subscribeEvents, type GameView, type ReviewJob } from "./index.js";
+
+const gameLabels: Record<string, string> = {
+  created: "等待接受", started: "进行中", checkmate: "将死", stalemate: "逼和",
+  draw: "和棋", resigned: "认输", aborted: "已中止", finished: "已结束"
+};
+const jobLabels = { queued: "排队中", running: "分析中", succeeded: "已完成", failed: "分析失败", cancelled: "已取消" };
+const moveLabels = { inaccuracy: "不精确", mistake: "失误", blunder: "严重失误" };
 
 function live(status: string): boolean {
   return status === "started" || status === "created";
@@ -121,6 +130,11 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         const next = await requestJson<ReviewJob>(`/v1/reviews/${encodeURIComponent(activeJob)}`, undefined, controller.signal);
         if (controller.signal.aborted) return;
         setJob(next);
+        if (next.status === "succeeded" && next.result) {
+          const first = next.result.criticalMoments[0];
+          const initialPly = first ? first.ply - 1 : next.result.positions?.[0]?.ply;
+          setPly((selected) => selected ?? initialPly);
+        }
         setError("");
         if (next.status === "queued" || next.status === "running") timer = setTimeout(() => void poll(), 900);
       } catch (reason) {
@@ -128,10 +142,10 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         if (reason instanceof ApiError && (reason.status === 403 || reason.status === 404)) {
           rememberReview(gameId);
           setJob(undefined);
-          setError("The saved review is unavailable. Run a new review to continue.");
+          setError("保存的复盘已失效，请重新复盘。");
           return;
         }
-        setError(reason instanceof Error ? reason.message : "Could not read review progress");
+        setError(reason instanceof Error ? reason.message : "未能获取复盘进度");
         timer = setTimeout(() => void poll(), 3500);
       }
     }
@@ -158,7 +172,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     setNotice("");
     setError("");
     try { await action(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Request failed"); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "请求失败"); }
     finally { setBusy(false); }
   }
 
@@ -174,6 +188,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const moments = job?.result?.criticalMoments ?? [];
   const positions = job?.result?.positions ?? [];
   const position = positions.find((entry) => entry.ply === ply);
+  const evaluation = reviewing && position && variation === 0 ? displayEvaluation(position) : undefined;
   const historyPly = reviewing && !live(game?.status ?? "") ? ply : undefined;
   let fen = game?.fen ?? START_FEN;
   let lastMove = game?.moves.at(-1)?.uci;
@@ -191,9 +206,10 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const canMove = !reviewing && !busy && game?.variant === "standard" && game.status === "started" && new ChessRules(fen).state().turn === boardColor;
   const completed = game !== undefined && !live(game.status) && game.moves.length > 0 && game.variant === "standard";
   const clock = game?.clock;
+  const bottom = flipped ? (boardColor === "white" ? "black" : "white") : boardColor;
   const board = <Board key={game?.id ?? "initial"} fen={fen} lastMove={lastMove}
     bestMove={reviewing && variation === 0 ? position?.bestMove : undefined}
-    orientation={flipped ? (boardColor === "white" ? "black" : "white") : boardColor}
+    orientation={bottom}
     onMove={canMove ? (move) => void task(() => changeGame("moves", { move, revision: game.revision })) : undefined} />;
   function clockLabel(side: "white" | "black") {
     if (!clock) return "";
@@ -202,47 +218,62 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
-  return <section className="workspace">
+  function player(side: "white" | "black") {
+    const current = game?.status === "started" && !reviewing && clock?.running === side;
+    return <div className="player">
+      <span className={"player-icon " + side}><UserRound size={19} /></span>
+      <b>{side === "white" ? "白方" : "黑方"}</b>
+      {game && <small>{game.orientation === side ? "我" : game.mode === "computer" ? "Lichess 电脑" : "对手"}</small>}
+      {clock && !reviewing && <span className={current ? "clock running" : "clock"}><Clock3 size={16} />{clockLabel(side)}</span>}
+    </div>;
+  }
+  return <section className="workspace game-workspace">
     <div className="board-panel">
-      {clock && !reviewing && <div className="clock-row">
-        <span>Black {clockLabel("black")}</span>
-        <span>White {clockLabel("white")}</span>
-      </div>}
-      {reviewing && position && variation === 0 ? <div className="board-stage">
-        <Evaluation position={position} />
+      {player(bottom === "white" ? "black" : "white")}
+      {evaluation ? <div className="board-stage">
+        <div className="evaluation-bar" aria-label={`Stockfish 白方评分 ${evaluation.label}`}>
+          <div className="evaluation-black" style={{ height: `${evaluation.blackShare}%`, [bottom === "black" ? "bottom" : "top"]: 0 }} />
+          <strong>{evaluation.label}</strong>
+        </div>
         {board}
       </div> : board}
+      {player(bottom)}
       {game && <div className="game-actions">
-        <button onClick={() => setFlipped(!flipped)}>Flip board</button>
-        {!reviewing && game.status === "created" && <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "cancel" }))}>Cancel challenge</button>}
+        {!reviewing && game.status === "created" && <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "cancel" }))}>取消挑战</button>}
         {!reviewing && game.status === "started" && <>
           {game.moves.length < 2 && <button disabled={busy} onClick={() => {
-            if (window.confirm("Abort this game?")) void task(() => changeGame("actions", { action: "abort", revision: game.revision }));
-          }}>Abort game</button>}
+            if (window.confirm("确认中止对局？")) void task(() => changeGame("actions", { action: "abort", revision: game.revision }));
+          }}>中止对局</button>}
           {game.mode === "human" && (game.drawOffer && game.drawOffer !== game.orientation ? <>
-            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "accept-draw", revision: game.revision }))}>Accept draw</button>
-            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "decline-draw", revision: game.revision }))}>Decline draw</button>
-          </> : <button disabled={busy || game.drawOffer === game.orientation} onClick={() => void task(() => changeGame("actions", { action: "offer-draw", revision: game.revision }))}>Offer draw</button>)}
+            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "accept-draw", revision: game.revision }))}>接受和棋</button>
+            <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "decline-draw", revision: game.revision }))}>拒绝和棋</button>
+          </> : <button disabled={busy || game.drawOffer === game.orientation} onClick={() => void task(() => changeGame("actions", { action: "offer-draw", revision: game.revision }))}>提和</button>)}
           <button className="danger" disabled={busy} onClick={() => {
-            if (window.confirm("Resign this game?")) void task(() => changeGame("actions", { action: "resign", revision: game.revision }));
-          }}>Resign</button>
+            if (window.confirm("确认认输？")) void task(() => changeGame("actions", { action: "resign", revision: game.revision }));
+          }}>认输</button>
         </>}
         {completed && <>
           <button disabled={busy} onClick={() => void task(async () => {
             const { pgn } = await requestJson<{ pgn: string }>(path + "/pgn");
             await navigator.clipboard.writeText(pgn);
-            setNotice("PGN copied.");
-          })}>Copy PGN</button>
+            setNotice("已复制 PGN。");
+          })}>复制 PGN</button>
           {game.mode === "human" && <button disabled={busy} onClick={() => void task(async () => {
             await requestJson(path + "/rematch", {});
-            setNotice("5+3 rematch invitation sent.");
-          })}>Invite to 5+3 rematch</button>}
+            setNotice("已发送 5+3 再战邀请。");
+          })}>再战一局 · 5+3</button>}
         </>}
       </div>}
       {notice && <p role="status">{notice}</p>}
-      {game && <p className="feature-status" role="status">{game.status === "created" ? "Waiting for the opponent to accept the challenge." : `Game ${game.id} · ${game.status}${live(game.status) ? "" : ` · ${game.result}`}`}</p>}
-      {streamLost && game && live(game.status) && <p role="status">Reconnecting to game updates…</p>}
-      {game && game.moves.length > 0 && <div className="move-history" aria-label="Move history">
+      {game && <p className="feature-status" role="status">{game.status === "created" ? "等待对方接受挑战。" : `棋局 ${game.id} · ${gameLabels[game.status] ?? game.status}${live(game.status) ? "" : ` · ${game.result}`}`}</p>}
+      {streamLost && game && live(game.status) && <p role="status">正在重新连接棋局…</p>}
+    </div>
+    <div className="feature-panel">
+      <div className="page-title">
+        <h1>{reviewing ? "对局复盘" : "在线对弈"}</h1>
+        <button onClick={() => setFlipped(!flipped)}><ArrowUpDown size={15} />翻转棋盘</button>
+      </div>
+      {game && game.moves.length > 0 && <div className="move-history" aria-label="着法记录">
         {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, index) => <div key={index}>
           <span>{index + 1}.</span>
           {game.moves.slice(index * 2, index * 2 + 2).map((move, indexInTurn) => {
@@ -252,39 +283,42 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
           })}
         </div>)}
       </div>}
-    </div>
-    <div className="feature-panel">
-      <h1>{reviewing ? "Game review" : "Play on Lichess"}</h1>
-      {!connected && <p><a href="#accounts">Connect Lichess</a> to play or review your games.</p>}
+      {!connected && <div className="connect-panel">
+        <h2>{reviewing ? "从最近的棋局开始" : "连接 Lichess 开始对弈"}</h2>
+        <p>{reviewing ? "同步已结束的对局，查看 Stockfish 评分、最佳着法和 AI 教练的讲解。" : "向好友发出挑战、匹配随机棋友，或选择不同等级的电脑对手。"}</p>
+        <a href="#accounts" className="primary">连接 Lichess <ArrowRight size={16} /></a>
+        <a href="#puzzles"><Puzzle size={17} />战术训练<ChevronRight size={16} /></a>
+        <a href="#openings"><BookOpen size={17} />开局学习<ChevronRight size={16} /></a>
+      </div>}
       {playing && connected && !live(game?.status ?? "") && <PlayLobby busy={busy || !ready} color={color}
         setColor={setColor} task={task} openGame={openGame} />}
-      {reviewing && game && live(game.status) && <p>Finish the current game or select a completed game below.</p>}
-      {reviewing && completed && <div className="card-actions"><button disabled={busy || jobId !== undefined} onClick={() => void task(async () => {
+      {reviewing && game && live(game.status) && <p>请先结束当前对局，或从下方选择一盘已结束的棋局。</p>}
+      {reviewing && completed && <button className="review-action" disabled={busy || jobId !== undefined} onClick={() => void task(async () => {
         const { jobId: id } = await requestJson<{ jobId: string }>("/v1/reviews", { gameId: game.id });
         setMoment(undefined);
         setVariation(0);
         rememberReview(game.id, id);
         setJob({ id, status: "queued", progress: 0 });
-      })}>Run Stockfish review</button></div>}
+      })}>{jobId ? "正在复盘…" : job?.result ? "重新复盘" : "开始 Stockfish 复盘"}</button>}
       {reviewing && job && <section className="analysis-progress">
-        <div><strong>Stockfish</strong><span>{job.error?.message ?? `${job.status} · ${job.progress}%`}</span></div>
+        <div><strong>Stockfish</strong><span>{job.error?.message ?? `${jobLabels[job.status]} · ${job.progress}%`}</span></div>
         <progress value={job.progress} max="100" />
       </section>}
       {reviewing && job?.result && <section className="learning-card review-card">
-        <strong>Critical moments</strong>
-        {moments.length === 0 && <p>No critical moments were flagged.</p>}
+        <strong>关键时刻</strong>
+        {moments.length === 0 && <p>本局未发现明显失误。</p>}
         <div className="moment-list">
           {moments.map((entry) => <button key={entry.ply} onClick={() => { setMoment(entry); setPly(entry.ply - 1); setVariation(0); }}>
-            <span>Move {Math.ceil(entry.ply / 2)}{entry.ply % 2 === 0 ? "…" : ""}</span>
-            <strong>{entry.classification}</strong>
+            <span>{Math.ceil(entry.ply / 2)}{entry.ply % 2 === 0 ? "..." : "."}</span>
+            <strong>{moveLabels[entry.classification]}</strong>
             <small>{moveLabel(entry.fenBefore, entry.playedMove)} → {moveLabel(entry.fenBefore, entry.bestMove)}</small>
           </button>)}
         </div>
-        {position && variation === 0 && <p>{positionSummary(position)}</p>}
+        {evaluation && <p>{evaluation.summary}</p>}
         {moment && <div className="card-actions variation-nav">
-          <button disabled={variation === 0} onClick={() => setVariation(variation - 1)}>Previous</button>
-          <span>{variation === 0 ? "Before the move" : `Best line ${variation}/${moment.bestLine.length}`}</span>
-          <button disabled={variation >= moment.bestLine.length} onClick={() => setVariation(variation + 1)}>Next</button>
+          <button disabled={variation === 0} onClick={() => setVariation(variation - 1)}>上一步</button>
+          <span>{variation === 0 ? "落子前" : `最佳变化 ${variation}/${moment.bestLine.length}`}</span>
+          <button disabled={variation >= moment.bestLine.length} onClick={() => setVariation(variation + 1)}>下一步</button>
         </div>}
       </section>}
       {reviewing && job?.status === "succeeded" && <Coach key={job.id} ready={ready}
@@ -292,49 +326,24 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
           ...(position && variation > 0 ? { variationStep: variation } : {}) }} />}
       {error && <p className="error" role="alert">{error}</p>}
       {connected && <section className="recent-games">
-        <h2>Recent games</h2>
-        <div className="card-actions"><button disabled={busy} onClick={() => void task(async () => {
+        <div className="card-actions"><h2>最近对局</h2><button disabled={busy} onClick={() => void task(async () => {
           const { items } = await requestJson<{ items: GameView[] }>("/v1/games");
           setRecent(items);
           setListError("");
-        })}>Refresh games</button></div>
+        })}>刷新棋局</button></div>
         {listError && <p role="alert">{listError}</p>}
-        {recent?.length === 0 && <p>No recent games.</p>}
+        {recent?.length === 0 && <p>暂无近期对局。</p>}
         {recent?.filter((entry) => !reviewing || !live(entry.status)).map((entry) => <button key={entry.id} disabled={busy || entry.id === game?.id}
           onClick={() => void task(async () => openGame(await requestJson<GameView>(`/v1/games/${encodeURIComponent(entry.id)}/session`, {})))}>
-          <span>{entry.id}</span><span>{entry.mode === "computer" ? "Computer" : "Human"} · {entry.status} · {entry.result}</span>
+          <span>{entry.id}</span><span>{entry.mode === "computer" ? "电脑" : "棋友"} · {gameLabels[entry.status] ?? entry.status} · {entry.result}</span>
         </button>)}
       </section>}
     </div>
   </section>;
 }
 
-function positionSummary({ perspective, score }: ReviewPositionEvent) {
-  if (score.type === "mate" && score.value === 0) {
-    return `Checkmate · ${perspective === "white" ? "Black" : "White"} wins`;
-  }
-  const evaluation = score.type === "mate" ? `Mate ${score.value}` : `Evaluation ${(score.value / 100).toFixed(2)}`;
-  return `${perspective} to move · ${evaluation}`;
-}
-
 function moveLabel(fen: string, move: string | undefined): string {
   if (move === undefined) return "—";
   try { return new ChessRules(fen).makeMove(move).san; }
   catch { return move; }
-}
-
-function Evaluation({ position }: {
-  readonly position: ReviewPositionEvent;
-}) {
-  const { score, perspective } = position;
-  const whiteScore = perspective === "white" ? score.value : -score.value;
-  const checkmate = score.type === "mate" && score.value === 0;
-  const value = checkmate ? (perspective === "white" ? -2000 : 2000)
-    : score.type === "mate" ? Math.sign(whiteScore) * 2000 : whiteScore;
-  const blackShare = 50 - 50 * Math.tanh(value / 400);
-  const label = checkmate ? "#" : score.type === "mate" ? `M${whiteScore}` : `${whiteScore > 0 ? "+" : ""}${(whiteScore / 100).toFixed(2)}`;
-  return <div className="evaluation-bar" aria-label={`Stockfish evaluation for White ${label}`}>
-    <div className="evaluation-black" style={{ height: `${blackShare}%` }} />
-    <strong>{label}</strong>
-  </div>;
 }

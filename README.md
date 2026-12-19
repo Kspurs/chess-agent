@@ -11,6 +11,7 @@ lessons, the chess coach, and connected accounts.
 | Puzzles | The puzzle service selects puzzles, checks board moves, provides graduated hints, and persists progress. |
 | Play | The Lichess adapter handles OAuth, computer games, player challenges, matchmaking, correspondence, and live board and clock updates. |
 | Review | The review service analyzes completed games with Stockfish and returns progress, annotations, and key positions. |
+| Strength | Web `#strength` and WeChat's account and play pages analyze up to 50 recent public games from Lichess or Chess.com and show six scores, training suggestions and example positions. |
 | Openings | A shared bilingual catalog supplies legal move sequences for step-by-step study on Web and WeChat. |
 | Coach | The model answers chess questions and explains a selected completed review or position using server-provided Stockfish evidence. |
 
@@ -40,6 +41,38 @@ pnpm --filter @chess-agent/cli start:local
 Use `CHESS_AGENT_API_URL` for a non-default API address and `CHESS_AGENT_TOKEN`
 to use the configured CLI account. Open **Accounts** in Web to authorize Lichess
 or link a Chess.com public profile.
+
+### Strength reports
+
+Select **棋力分析** and enter a public username. Linked profiles prefill the
+input. The API requires a session and applies the existing ongoing-game guard.
+`POST /v1/analysis/strength` accepts `{"provider":"lichess","username":"player"}`
+or provider `chesscom`. Poll `GET /v1/analysis/strength/:id` with the same
+session. One report runs at a time, with up to five pending or running
+requests in total. The same viewer can reuse a finished report for five
+minutes. Jobs are held in memory, expire after 30 minutes and do not survive
+a restart.
+
+The importer reads the newest finished standard games in provider order
+(Lichess creation time, Chess.com monthly archives by end time). It skips
+duplicates, nonstandard setups and invalid scoresheets. Stockfish at depth 10
+samples up to two opening decisions, four middlegame decisions and three
+endgame decisions per game, spaced evenly within each phase. The opening
+lasts ten moves. The endgame starts at 14 or fewer combined non-pawn,
+non-king material points. Forced replies and already lost positions are
+excluded. Tactical positions, defensive situations and leads can overlap
+with the phase samples.
+
+Scores measure recent decision quality on a 0–100 scale and have no Elo
+calibration. The engine score in centipawns maps to a bounded value
+`u = 1 / (1 + exp(-cp / 200))` from the player's perspective. Forced wins
+and losses map to 1 and 0. A sample scores
+`100 * exp(-7 * max(0, u_best - u_played - 0.015))`. A drop of at least
+0.10 counts as a substantial mistake. Conversion averages decision quality
+when ahead with the final percentage of points earned in those games,
+counting each result once. A dimension needs three samples, or three
+distinct games with a lead for conversion. The overall score averages
+available dimensions when at least three are rated.
 
 The default local model is `qwen3:4b` through Ollama. On macOS, install it with
 `brew install ollama`, start it with `brew services start ollama`, and run

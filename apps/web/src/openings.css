@@ -1,0 +1,40 @@
+.opening-workspace { --board: min(730px, max(420px, calc(100svh - 205px))); }
+.opening-head, .study-branches h3, .opening-library label { display: flex; gap: 9px; align-items: center; }
+.opening-head h2 { margin-right: auto; font-size: 20px; }
+.opening-head .primary { min-width: 96px; }
+.study-panel .lesson-name { color: var(--purple); font-size: 16px; overflow-wrap: anywhere; }
+.study-panel .lesson-name small, .line-choice > span:first-child { background: var(--tint); color: var(--purple); padding: 3px 8px; border-radius: 6px; font-size: 12px; }
+.study-line, .study-branches, .study-related { border-top: 1px solid var(--line); padding-top: 14px; min-width: 0; }
+.study-line { overflow-wrap: anywhere; }
+.study-line h3 { margin-bottom: 4px; }
+.study-line .branch-note { margin-top: 9px; padding: 10px 12px; background: #f6f5ff; border-radius: 9px; color: #49436f; line-height: 1.7; }
+.study-branches h3 { color: var(--body); font-size: 13px; }
+.study-panel .opening-moves { margin-top: 10px; gap: 5px; }
+.study-panel .opening-moves button { min-height: 31px; padding: 5px 9px; font-variant-numeric: tabular-nums; }
+.study-panel .study-branches button { border-color: transparent; background: #f3f5f9; }
+.study-panel .study-branches button[aria-pressed=true] { background: var(--tint); }
+.variation-nav.study-steps { grid-template-columns: auto auto 1fr auto auto; gap: 6px; }
+.study-steps small { margin-left: 8px; white-space: nowrap; }
+.study-related .panel-title button, .opening-library .panel-title button { padding: 4px 0 4px 6px; border: 0; color: var(--purple); min-height: 30px; }
+button.line-choice { width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; text-align: left; gap: 12px; padding: 11px 7px; border: 0; }
+.line-choice b, .line-choice small { display: block; overflow-wrap: anywhere; }
+.line-choice small { margin-top: 4px; font-weight: 400; }
+.line-choice svg { color: var(--muted); }
+.study-related .line-choice small { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.opening-library { padding: 0; border: 0; width: min(590px, 94vw); color: inherit; border-radius: 17px; }
+.opening-library::backdrop { background: #171b3660; }
+.opening-library > div { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; padding: var(--card); gap: 12px; height: min(760px,90dvh); }
+.opening-library h2 { margin-right: auto; }
+.opening-library label { position: relative; color: var(--muted); }
+.opening-library label svg { position: absolute; left: 12px; }
+.opening-library label input { width: 100%; min-height: 42px; padding-left: 36px; color: var(--body); }
+.catalog-scroll { overflow-y: auto; overscroll-behavior: contain; }
+.catalog-scroll > button:last-child:not(.line-choice) { width: 100%; margin-block: 8px; }
+body:has(.opening-library[open], .appearance[open]) { overflow: hidden; }
+@media (max-width: 580px) {
+  .variation-nav.study-steps button { padding: 6px 9px; }
+  .study-steps small { display: block; margin: 0; }
+  .opening-head h2 { font-size: 17px; }
+  .opening-library .panel-title { gap: 4px; flex-wrap: wrap; }
+  .opening-library label input { font-size: 14px; }
+}

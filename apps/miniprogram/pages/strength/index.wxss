@@ -1,0 +1,38 @@
+.form { margin-top: 0; }
+.platforms { margin: 0 0 14rpx; }
+.caption + .platforms { margin-top: 26rpx; }
+.platforms .action { flex: 1; }
+.username { flex: 1; min-width: 0; margin: 0; height: 42rpx; }
+.intro, .banner { background: #213c30; color: #fffdf5; }
+.intro { padding: 30rpx; }
+.intro .section-heading { color: #dce9ab; }
+.intro-copy { font-size: 27rpx; color: #e0e8db; line-height: 1.6; margin-top: 14rpx; }
+.summary { overflow: hidden; padding: 0; margin-bottom: 36rpx; }
+.banner { padding: 24rpx 30rpx; }
+.identity { min-width: 0; word-break: break-all; }
+.identity .section-heading { font-size: 36rpx; }
+.meta, .overall { font-size: 24rpx; color: #e0e8db; }
+.overall { flex-shrink: 0; text-align: right; }
+.number { font-size: 58rpx; font-weight: 750; color: #dce9ab; }
+.record { margin: 20rpx 0 6rpx; font-size: 30rpx; font-weight: 650; }
+.plot { position: relative; margin: 24rpx auto 12rpx; padding-bottom: 83.333%; }
+.plot canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.notes { font-size: 25rpx; line-height: 1.55; padding: 0 26rpx 20rpx; }
+.notes view + view { margin-top: 6rpx; }
+.skills { padding: 0 24rpx; }
+.skill + .skill { border-top: 1px solid #dddfd0; }
+.skill-toggle { width: 100%; background: transparent; color: #192920; line-height: 1.4; text-align: left; padding: 22rpx 0; }
+.skill-toggle::after { border: none; }
+.label, .score { font-size: 31rpx; font-weight: 700; }
+.samples { margin-right: auto; color: #506152; font-size: 24rpx; }
+.priority { font-size: 22rpx; border-radius: 8rpx; padding: 4rpx 10rpx; background: #e8efcd; color: #355231; }
+.score { color: #28704c; }
+.caret { color: #506152; font-size: 28rpx; }
+progress { margin: 12rpx 0 2rpx; }
+.details { padding-bottom: 22rpx; font-size: 28rpx; line-height: 1.55; }
+.details .caption { margin-top: 0; word-break: break-all; }
+.tip { font-weight: 600; color: #264131; }
+.example { padding: 18rpx; background: #f4f6eb; border-radius: 14rpx; margin-top: 16rpx; }
+.moves { margin: 8rpx 0 16rpx; font-weight: 650; }
+.example .caption { margin-top: 8rpx; font-size: 25rpx; }
+.example .action { display: inline-block; font-size: 24rpx; padding: 12rpx 16rpx; margin-top: 16rpx; }

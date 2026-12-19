@@ -1,4 +1,7 @@
 const { START_FEN, boardFromFen } = require("../../lib/chess");
+const appearanceKey = "metachess-board-v1";
+const palettes = ["经典绿", "胡桃木", "海蓝", "紫藤", "琥珀", "石墨"];
+const styles = ["经典", "字母", "徽章"];
 
 Component({
   properties: {
@@ -8,7 +11,7 @@ Component({
     lastMove: { type: String, value: "" }
   },
 
-  data: { squares: [], selected: "", promotions: [] },
+  data: { squares: [], selected: "", promotions: [], palettes, styles, palette: 0, shape: 0 },
 
   observers: {
     "fen, orientation, legalMoves, lastMove": function () {
@@ -23,10 +26,29 @@ Component({
   },
 
   lifetimes: {
-    attached() { this.renderBoard(""); }
+    attached() { this.restoreStyle(); this.renderBoard(""); }
   },
 
+  pageLifetimes: { show() { this.restoreStyle(); } },
+
   methods: {
+    restoreStyle() {
+      try {
+        const { palette, shape } = wx.getStorageSync(appearanceKey) || {};
+        if (Number.isInteger(palette) && palettes[palette] && Number.isInteger(shape) && styles[shape]) {
+          this.setData({ palette, shape });
+        }
+      } catch { /* Storage may be unavailable. */ }
+    },
+
+    changeStyle(event) {
+      const field = event.currentTarget.dataset.field;
+      const value = Number(event.detail.value);
+      this.setData({ [field]: value });
+      const { palette, shape } = this.data;
+      try { wx.setStorageSync(appearanceKey, { palette, shape }); } catch { /* Keep the current style. */ }
+    },
+
     renderBoard(selected) {
       const { fen, orientation, legalMoves, lastMove } = this.data;
       this.setData({ squares: boardFromFen(fen, orientation, selected, legalMoves, lastMove) });

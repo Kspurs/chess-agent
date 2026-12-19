@@ -185,6 +185,7 @@ export async function createConfiguredApi(config: ServerConfig) {
         return platformFor(userId).hasOngoingGames();
       }
     },
+    strength: { analyze: (request) => engine.analyzeTransient(request) },
     positionAnalyzer: {
       analyze: async (fen) => {
         const { jobId } = await engine.submit({ fen, depth: 18, multiPv: 1 });

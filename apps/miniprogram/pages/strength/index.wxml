@@ -1,0 +1,85 @@
+<view class="screen">
+  <view class="panel form">
+    <block wx:if="{{!report}}">
+      <view class="heading">从实战看棋力</view>
+      <view class="caption">输入公开用户名，分析最近最多 50 局已结束的标准棋。无需绑定棋类平台账号。</view>
+    </block>
+    <view class="row platforms">
+      <button class="action {{provider === 'lichess' ? 'primary' : ''}}" data-provider="lichess" disabled="{{busy}}" bindtap="select">Lichess</button>
+      <button class="action {{provider === 'chesscom' ? 'primary' : ''}}" data-provider="chesscom" disabled="{{busy}}" bindtap="select">Chess.com</button>
+    </view>
+    <view class="row">
+      <input class="field username" value="{{username}}" maxlength="64" disabled="{{busy}}" aria-label="平台用户名"
+        placeholder="{{provider === 'lichess' ? 'Lichess' : 'Chess.com'}} 用户名" confirm-type="search" bindinput="input" bindconfirm="start" />
+      <button class="action primary" bindtap="start" loading="{{busy}}" disabled="{{busy || (!resume && !username)}}">
+        {{busy ? '分析中' : resume ? '继续查询' : report ? '更新分析' : '开始分析'}}
+      </button>
+    </view>
+    <view wx:if="{{busy}}" aria-live="polite" class="caption">
+      <view wx:if="{{total}}" class="row"><text>已分析 {{processed}} / {{total}} 局</text><text>{{progress}}%</text></view>
+      <view wx:else>{{queued ? '已提交，等待分析…' : '正在获取最近对局…'}}</view>
+      <progress wx:if="{{total}}" percent="{{progress}}" activeColor="#356749" backgroundColor="#e8ecdd" border-radius="8" />
+    </view>
+    <view wx:if="{{error}}" class="caption danger-text" aria-live="polite">{{error}}</view>
+  </view>
+
+  <block wx:if="{{report}}">
+    <view class="panel summary">
+      <view class="banner">
+        <view class="row">
+          <view class="identity">
+            <view class="section-heading">{{report.username}}</view>
+            <view class="meta">{{report.provider === 'lichess' ? 'Lichess' : 'Chess.com'}} · {{report.games}} 局</view>
+          </view>
+          <view class="overall">
+            <view class="meta">综合评分</view>
+            <text class="number">{{report.overall === null ? '—' : report.overall}}</text> / 100
+          </view>
+        </view>
+        <view class="record">{{report.wins}} 胜 · {{report.draws}} 和 · {{report.losses}} 负</view>
+        <view class="meta">{{period}}</view>
+      </view>
+      <view class="plot">
+        <canvas id="radar" type="2d" aria-label="六维棋力雷达图，详细评分见下方" />
+      </view>
+      <view class="caption notes">
+        <view>Stockfish 深度 {{report.depth}}，抽样 {{report.positions}} 个局面。根据走子前后的局面评价损失打分，优势转化还计入胜和负。</view>
+        <view>至少三项有分数时取平均作为综合评分，仅供训练参考，不代表等级分。</view>
+        <view wx:if="{{partial}}">“—” 表示样本不足。优势转化至少需要 3 局曾占优的对局，其他分项至少需要 3 个局面。</view>
+        <view>5 分钟内重复分析同一账号会沿用这份报告。</view>
+      </view>
+    </view>
+
+    <view class="section-heading">分项表现与训练建议</view>
+    <view class="panel skills">
+      <view wx:for="{{report.dimensions}}" wx:key="key" class="skill">
+        <button class="skill-toggle" bindtap="toggle" data-key="{{item.key}}" aria-expanded="{{expanded === item.key}}">
+          <view class="row">
+            <text class="label">{{item.label}}</text>
+            <text class="samples">{{item.samples}} 个局面</text>
+            <text wx:if="{{focus === item.key}}" class="priority">优先练习</text>
+            <text class="score">{{item.score === null ? '—' : item.score}}</text>
+            <text class="caret">{{expanded === item.key ? '−' : '＋'}}</text>
+          </view>
+          <progress wx:if="{{item.score !== null}}" percent="{{item.score}}" activeColor="#43815c" backgroundColor="#e8ecdd" border-radius="8" />
+        </button>
+        <view wx:if="{{expanded === item.key}}" class="details">
+          <view class="caption">{{item.description}}</view>
+          <view wx:if="{{item.advice}}" class="tip">{{item.advice}}</view>
+          <view wx:if="{{item.example}}" class="example">
+            <view class="caption">执{{item.example.color === 'white' ? '白' : '黑'}}对阵 {{item.example.opponent}} · 第 {{item.example.moveNumber}} 回合</view>
+            <view class="moves">实战 {{item.example.played}}　引擎建议 {{item.example.best}}</view>
+            <chess-board fen="{{item.example.fenBefore}}" orientation="{{item.example.color}}" last-move="{{item.example.bestUci}}" />
+            <view class="caption">图中标出了推荐走法的起止格。</view>
+            <button class="action" data-url="{{item.example.url}}" bindtap="copyGame">复制对局链接</button>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+  <view wx:elif="{{!busy}}" class="panel intro">
+    <view class="section-heading">六个维度，找到练习方向</view>
+    <view class="intro-copy">从开局到中局、残局，看看哪个阶段更稳。再看战术、防守和优势转化，了解哪些局面值得复盘。</view>
+    <view class="intro-copy">Stockfish 会抽样评估你的走法，并给出训练建议。对局不足 50 局时，按实际局数分析。</view>
+  </view>
+</view>

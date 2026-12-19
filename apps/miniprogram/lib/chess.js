@@ -12,7 +12,9 @@ function boardFromFen(fen, orientation, selected, legalMoves, lastMove) {
     const rank = 8 - Math.floor(index / 8);
     const file = index % 8;
     const square = "abcdefgh"[file] + rank;
-    return { piece, square, file: square[0], rank, label: piece ? square + " " + piece : square,
+    const pieceIndex = "♔♕♖♗♘♙♚♛♜♝♞♟".indexOf(piece);
+    return { piece, white: pieceIndex < 6, glyph: piece ? "♚♛♜♝♞♟"[pieceIndex % 6] : "",
+      letter: piece ? "KQRBNP"[pieceIndex % 6] : "", square, file: square[0], rank, label: piece ? square + " " + piece : square,
       dark: (rank + file) % 2 === 1, selected: square === selected, target: targets.has(square),
       last: square === lastMove.slice(0, 2) || square === lastMove.slice(2, 4) };
   });

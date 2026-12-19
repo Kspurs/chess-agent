@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowBigDown, ArrowBigUp, ArrowLeft, ArrowUpRight, MapPin, MessageSquare, MessagesSquare, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { communityTopics, type CommunityFeed, type ContributionView, type PostView, type ThreadView } from "@chess-agent/shared-types";
 import { requestJson } from "./index.js";
 import "./community.css";
@@ -12,9 +13,9 @@ type Write = (payload: object, id?: string) => Promise<boolean>;
 
 function Votes({ item, busy, send }: { item: ContributionView; busy: boolean; send: (vote: number) => void }) {
   return <span className="vote-box">
-    <button aria-label="赞同" disabled={busy} aria-pressed={item.vote === 1} onClick={() => send(item.vote === 1 ? 0 : 1)}>↑</button>
+    <button aria-label="赞同" disabled={busy} aria-pressed={item.vote === 1} onClick={() => send(item.vote === 1 ? 0 : 1)}><ArrowBigUp size={18} /></button>
     <b>{item.score}</b>
-    <button aria-label="反对" disabled={busy} aria-pressed={item.vote === -1} onClick={() => send(item.vote === -1 ? 0 : -1)}>↓</button>
+    <button aria-label="反对" disabled={busy} aria-pressed={item.vote === -1} onClick={() => send(item.vote === -1 ? 0 : -1)}><ArrowBigDown size={18} /></button>
   </span>;
 }
 
@@ -137,9 +138,9 @@ export function Community({ ready }: { ready: boolean }) {
       <p>{p.text}</p>
       <footer>
         <Votes item={p} busy={busy} send={(vote) => void write({ action: "vote", vote }, p.id)} />
-        {!thread && <button disabled={busy} onClick={() => { window.location.hash = "discover/" + p.id; }}>{p.commentCount} 条评论</button>}
+        {!thread && <button disabled={busy} onClick={() => { window.location.hash = "discover/" + p.id; }}><MessageSquare size={15} />{p.commentCount} 条评论</button>}
         <button disabled={busy} aria-pressed={p.saved} onClick={() => void write({ action: "save", saved: !p.saved }, p.id)}>
-          {p.saved ? "★ 已收藏" : "☆ 收藏"}
+          <Star size={15} fill={p.saved ? "currentColor" : "none"} />{p.saved ? "已收藏" : "收藏"}
         </button>
         {p.mine && <button disabled={busy} onClick={() => {
           if (window.confirm("删除帖子和全部评论？此操作无法撤销。")) void write({ action: "delete" }, p.id);
@@ -154,7 +155,7 @@ export function Community({ ready }: { ready: boolean }) {
       {postId ? <button className="accent" disabled={!ready || busy} onClick={reload}>刷新讨论</button> :
       <button className="accent" disabled={!ready || busy} onClick={() => {
         setComposing(!composing); setThread(undefined); setError("");
-      }}>{composing ? "取消发帖" : "＋ 发帖"}</button>}
+      }}>{composing ? "取消发帖" : <><Plus size={16} />发帖</>}</button>}
     </div>
     <div className="community-grid">
       <div ref={top} className="community-feed">
@@ -172,25 +173,25 @@ export function Community({ ready }: { ready: boolean }) {
           <button className="accent" disabled={busy}>发布帖子</button>
         </form>}
         {postId ? <>
-          <a className="back" href="#discover">← 返回帖子列表</a>
+          <a className="back" href="#discover"><ArrowLeft size={15} /> 返回帖子列表</a>
           {thread ? postCard(thread) : busy && <small role="status">正在读取讨论…</small>}
         </> : !composing && <>
           <form className="community-search" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); switchFeed(); }}>
             <input type="search" maxLength={80} value={search} placeholder="搜索标题或正文" aria-label="搜索帖子" onChange={(e) => setSearch(e.target.value)} />
-            <button disabled={busy}>搜索</button>
+            <button disabled={busy}><Search size={15} />搜索</button>
             {query && <button type="button" onClick={() => { setQuery(""); setSearch(""); switchFeed(); }}>清除</button>}
           </form>
           <div className="community-tabs">
             {(Object.keys(tabs) as Tab[]).map((t) => <button key={t} disabled={busy} aria-pressed={t === tab} onClick={() => {
               setTab(t); switchFeed();
             }}>{tabs[t]}</button>)}
-            <button disabled={busy} onClick={reload}>刷新</button>
+            <button disabled={busy} aria-label="刷新" onClick={reload}><RefreshCw size={15} /><span>刷新</span></button>
           </div>
           {topic && <button className="back" disabled={busy} onClick={() => { setTopic(""); switchFeed(); }}>{topic} ×</button>}
           {busy && <small role="status">正在更新…</small>}
           {feed?.items.map(postCard)}
           {!busy && !error && feed && !feed.items.length && <div className="community-empty">
-            <span aria-hidden="true">♞</span>
+            <MessagesSquare size={52} aria-hidden="true" />
             <h2>{tab === "saved" ? "还没有收藏" : "这里还没有帖子"}</h2>
             <p>{tab === "saved" ? "点击帖子下的星标，随时回来继续看。" : "试试其他版块，或分享一盘让你印象深刻的棋。"}</p>
           </div>}
@@ -201,7 +202,7 @@ export function Community({ ready }: { ready: boolean }) {
         </>}
       </div>
       <aside>
-        <a href="#meetups" className="community-local"><b>线下约棋与比赛 ↗</b><span>在同城棋盘前见面</span></a>
+        <a href="#meetups" className="community-local"><b><MapPin size={18} />线下约棋与比赛<ArrowUpRight size={16} /></b><span>在同城棋盘前见面</span></a>
         {!postId && !composing && <div className="topic-rail">
           <strong>讨论版块</strong>
           {["", ...communityTopics].map((t) => <button key={t} disabled={busy} aria-pressed={t === topic} onClick={() => {

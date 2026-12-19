@@ -7,6 +7,7 @@
     <view class="caption">绑定 Lichess，即可电脑对弈、挑战好友和复盘。</view>
     <view class="actions">
       <navigator class="action primary" url="/pages/account/index" open-type="switchTab">绑定账号</navigator>
+      <navigator class="action" url="/pages/strength/index">棋力分析</navigator>
       <button class="action" bindtap="refresh" disabled="{{busy}}">刷新</button>
     </view>
   </view>
@@ -53,6 +54,7 @@
     </view>
     <view class="panel">
       <view class="row"><view class="section-heading">最近对局</view><button class="action" disabled="{{busy}}" bindtap="refresh">刷新</button></view>
+      <navigator class="list-row" url="/pages/strength/index">分析最近 50 局棋力 <text>›</text></navigator>
       <view wx:if="{{!games.length}}" class="caption">暂无对局记录。</view>
       <view wx:for="{{games}}" wx:key="id" class="list-row" bindtap="open" data-id="{{item.id}}">
         <view>{{item.opponent || (item.mode === 'computer' ? '电脑对弈' : '玩家对弈')}}<view class="caption">{{item.id}} · {{item.label}}</view></view>
