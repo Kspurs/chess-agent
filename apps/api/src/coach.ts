@@ -14,11 +14,13 @@ export class ChessCoach implements AgentRunner {
   ) {}
 
   async run(request: AgentRunRequest): Promise<AgentRunResult> {
-    const stored = await this.state.load(request.userId, request.sessionId);
+    // Generated reports use an isolated prompt and never become chat history.
+    const report = request.reportEvidence;
+    const stored = report ? undefined : await this.state.load(request.userId, request.sessionId);
     const history = compactConversationHistory(stored?.history ?? []);
     const instructions = {
-      systemPolicy: this.policy + reviewEvidence(request.reviewContext),
-      ...(this.retriever === undefined ? {} : { retriever: this.retriever }),
+      systemPolicy: this.policy + (report ? "\nVerified Stockfish review evidence:\n" + report : reviewEvidence(request.reviewContext)),
+      ...(report || this.retriever === undefined ? {} : { retriever: this.retriever }),
       retrievalLimit: this.config.ragTopK,
       timeoutMs: this.config.agentTimeoutMs
     };
@@ -31,7 +33,7 @@ export class ChessCoach implements AgentRunner {
         })
       : new AgentRuntime(this.model, undefined, new MemoryTraceSink(), instructions);
     const result = await runtime.run(request.message, history);
-    await this.state.save(request.userId, {
+    if (!report) await this.state.save(request.userId, {
       session: { id: request.sessionId, mode: "idle" },
       history: compactConversationHistory(result.messages)
     });

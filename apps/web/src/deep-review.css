@@ -1,0 +1,24 @@
+.feature-panel > section.deep-review { gap: 10px; }
+.deep-review header, .deep-review h3, .deep-notes button > span:first-child {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+}
+.deep-review header, .deep-review h3 svg { color: var(--purple); }
+.deep-review header span { margin-left: auto; font-size: 12px; color: var(--body); }
+.phase-scores { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--tint); padding: 12px 0; border-radius: 12px; }
+.phase-scores div { display: grid; gap: 2px; text-align: center; font-size: 12px; }
+.phase-scores div + div { border-left: 1px solid #dcd6fa; }
+.phase-scores strong { font-size: 21px; font-variant-numeric: tabular-nums; color: var(--purple); }
+.deep-notes, .deep-training { display: grid; gap: 7px; margin-top: 6px; grid-template-columns: minmax(0,1fr); }
+.deep-notes button { display: grid; text-align: left; justify-content: stretch; line-height: 1.7; padding: 13px; overflow-wrap: anywhere; }
+.deep-notes b { font-size: 15px; margin-right: 3px; }
+.deep-notes svg { margin-left: auto; }
+.deep-notes code { color: #16735e; font-size: 12px; }
+.deep-training { border-radius: 12px; padding: 14px; background: #f6f7fb; }
+@media (min-width: 781px) and (min-height: 720px) {
+  .game-workspace:has(.deep-notes) .board-panel { position: sticky; top: 14px; }
+}
+.game-workspace:has(.deep-training) .review-card { display: none; }
+.board-panel .variation-nav { font-size: 13px; }
+@media (max-width: 450px) {
+  .board-panel .variation-nav button { padding-inline: 8px; }
+}

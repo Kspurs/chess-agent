@@ -11,6 +11,7 @@ import { openingLines, openings, replayOpening } from "./openings.js";
 import { ApiHttpError, requireInteger, requireRecord, requireString, requireUser, workflowError } from "./http.js";
 import { registerWorkflows, reviewLine, type ProductWorkflows } from "./workflows.js";
 import { registerSeeks } from "./seeks.js";
+import { registerDeepReview } from "./deep-review.js";
 import { registerStrength, type StrengthOptions } from "./strength.js";
 import { registerMeetups, type MeetupStore } from "./meetups.js";
 import { registerCommunity, type CommunityStore } from "./community.js";
@@ -22,6 +23,7 @@ export interface AgentRunRequest {
   readonly userId: UserId;
   readonly sessionId: SessionId;
   readonly message: string;
+  readonly reportEvidence?: string;
   readonly reviewContext?: {
     readonly artifact: ReviewArtifact;
     readonly ply?: number;
@@ -132,9 +134,10 @@ export function createApi(options: ApiOptions): FastifyInstance {
   });
 
   registerAccounts(app, options);
-  if (options.strength) {
-    registerStrength(app, options.authenticate, options.strength, (user) => requireAnalysisAllowed(user, options.workflows), options.now);
-  }
+  const checkPlay = (user: UserId) => requireAnalysisAllowed(user, options.workflows);
+  const takeCoach = options.takeCoachRequest ?? (async (user: UserId) => limiter.take(user));
+  const strength = options.strength
+    ? registerStrength(app, options.authenticate, options.strength, checkPlay, options.now) : undefined;
   const socialAuth = options.localSessionToken === undefined ? options.authenticate : {
     cookieName: socialCookie,
     verifyCookie: (token: string) => options.browserSessions?.verify(token),
@@ -165,6 +168,7 @@ export function createApi(options: ApiOptions): FastifyInstance {
   if (workflows !== undefined) {
     registerWorkflows(app, workflows, options.authenticate, events, owners, options.gameSync);
     registerSeeks(app, options.authenticate, workflows);
+    registerDeepReview(app, options, workflows, strength, checkPlay, takeCoach);
   }
 
   app.post<{ Params: { puzzleId: string } }>("/v1/puzzles/:puzzleId/moves", async (request) => {
@@ -189,7 +193,7 @@ export function createApi(options: ApiOptions): FastifyInstance {
 
   app.post("/v1/agent/runs", async (request, reply) => {
     const userId = await requireUser(request, options.authenticate);
-    const allowed = options.takeCoachRequest ? await options.takeCoachRequest(userId) : limiter.take(userId);
+    const allowed = await takeCoach(userId);
     if (!allowed) throw new ApiHttpError(429, "RATE_LIMITED", "Too many requests");
     const body = requireRecord(request.body);
     const message = requireString(body.message, "message", 1, 20_000);

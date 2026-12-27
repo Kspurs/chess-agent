@@ -1,5 +1,5 @@
 import type { GameId, UserId } from "@chess-agent/shared-types";
-import { Chess, DEFAULT_POSITION, validateFen } from "chess.js";
+import { Chess, DEFAULT_POSITION, SQUARES, validateFen } from "chess.js";
 
 export type Color = "white" | "black";
 export type GameStatus = "created" | "started" | "checkmate" | "stalemate" | "draw" | "resigned" | "aborted" | "finished";
@@ -108,6 +108,14 @@ export class ChessRules {
       uci: `${move.from}${move.to}${move.promotion ?? ""}` as UciMove,
       fenAfter: this.#chess.fen() as Fen
     };
+  }
+
+  /** Geometric attacks include defended friendly pieces, even for pinned attackers. */
+  attackedSquares(origin: string): readonly string[] {
+    const from = SQUARES.find(square => square === origin);
+    if (!from) throw new TypeError("Invalid square");
+    const piece = this.#chess.get(from);
+    return piece ? SQUARES.filter(square => this.#chess.attackers(square, piece.color).includes(from)) : [];
   }
 
   state(): PositionState {

@@ -92,6 +92,31 @@ export interface Job<T> {
   readonly error?: ApiError;
 }
 
+export interface DeepReview {
+  side: "白方" | "黑方";
+  result: string;
+  summary: string;
+  phases: { label: string; accuracy: number | null; count: number }[];
+  moments: {
+    ply: number;
+    move: string;
+    mine: boolean;
+    label: string;
+    best: string;
+    before: string;
+    after: string;
+    explanation: string;
+    line: string;
+  }[];
+  history: string;
+  training: string;
+  ai: boolean;
+}
+
+export interface DeepReviewJob extends Job<DeepReview> {
+  stage: string;
+}
+
 export type StrengthProvider = "lichess" | "chesscom";
 export type StrengthSkill = "opening" | "middlegame" | "endgame" | "tactics" | "defense" | "conversion";
 
@@ -100,6 +125,7 @@ export interface StrengthDimension {
   label: string;
   score: number | null;
   samples: number;
+  mistakeGames?: number;
   description: string;
   advice: string;
   example?: {

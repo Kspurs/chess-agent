@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import type { ApiError, JobId, StrengthJob, UserId } from "@chess-agent/shared-types";
+import type { ApiError, JobId, StrengthJob, StrengthProvider, UserId } from "@chess-agent/shared-types";
 import { ApiHttpError, requireRecord, requireUser, type Authenticator } from "./http.js";
 import { loadStrengthGames } from "./strength-history.js";
 import { scoreStrength, type StrengthAnalyzer } from "./strength-scoring.js";
@@ -15,6 +15,7 @@ interface Entry {
   created: number;
   completed?: number;
   job: StrengthJob;
+  done: Promise<void>;
 }
 
 const retention = 30 * 60_000;
@@ -71,6 +72,11 @@ export function registerStrength(
       throw new ApiHttpError(400, "BAD_REQUEST", "用户名只能包含字母、数字、下划线或短横线。");
     }
     await checkPlay(owner);
+    const entry = enqueue(owner, provider, username.trim());
+    return reply.code(entry.completed === undefined ? 202 : 200).send(entry.job);
+  });
+
+  function enqueue(owner: UserId, provider: StrengthProvider, username: string) {
     const time = now().getTime();
     let recent = 0;
     for (const [id, entry] of entries) {
@@ -83,7 +89,7 @@ export function registerStrength(
       if (entry.created > time - 60_000) recent++;
       if (job.provider === provider && job.username.toLowerCase() === username.trim().toLowerCase() &&
           (completed === undefined || (job.result && time - completed < reuse))) {
-        return reply.code(completed === undefined ? 202 : 200).send(job);
+        return entry;
       }
       if (completed === undefined) throw new ApiHttpError(409, "CONFLICT", "已有棋力分析正在进行，请稍后重试。");
     }
@@ -93,12 +99,12 @@ export function registerStrength(
     const job: StrengthJob = {
       id: randomUUID() as JobId, username: username.trim(), provider, status: "queued", processed: 0, total: 0, progress: 0
     };
-    const entry = { job, owner, created: time };
+    const entry: Entry = { job, owner, created: time, done: Promise.resolve() };
     entries.set(job.id, entry);
     active++;
-    tail = tail.then(() => run(entry));
-    return reply.code(202).send(job);
-  });
+    entry.done = tail = tail.then(() => run(entry));
+    return entry;
+  }
 
   app.get<{ Params: { id: string } }>(path + "/:id", async (request, reply) => {
     reply.header("cache-control", "no-store");
@@ -116,4 +122,11 @@ export function registerStrength(
     await tail;
     entries.clear();
   });
+
+  // Deep reviews join the same limited queue and reuse a recent report for this linked account.
+  return async (owner: UserId, provider: StrengthProvider, username: string) => {
+    const entry = enqueue(owner, provider, username);
+    await entry.done;
+    return entry.job.result;
+  };
 }

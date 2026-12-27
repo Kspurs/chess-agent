@@ -17,6 +17,15 @@ describe("chess value parsing", () => {
     expect(opposite("black")).toBe("white");
   });
 
+  it("distinguishes squares defended by a developed knight from nearby squares", () => {
+    const rules = new ChessRules();
+    for (const move of ["e4", "e5", "Nf3"]) rules.makeMove(move);
+    const attacks = rules.attackedSquares("f3");
+    expect(attacks).toContain("e5");
+    expect(attacks).toContain("d2");
+    expect(attacks).not.toContain("e4");
+  });
+
   it("validates PGN", () => {
     expect(validatePgn("1. e4 e5 2. Nf3 *")).toContain("e4");
     expect(() => validatePgn("not a game")).toThrow(TypeError);

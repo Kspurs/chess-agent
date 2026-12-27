@@ -17,6 +17,16 @@ const skills: ReadonlyArray<Pick<StrengthDimension, "key" | "label" | "descripti
   { key: "conversion", label: "优势转化", description: "明显占优时的走子质量与这些对局的最终得分各占一半。", advice: "有优势时先排除对手的反击，重点复盘曾经领先却未能取胜的对局。" }
 ];
 
+export function gamePhase(fen: Fen, ply: number): Phase {
+  let material = 0;
+  for (const piece of fen.split(" ")[0]!.toLowerCase()) {
+    if (piece === "q") material += 9;
+    else if (piece === "r") material += 5;
+    else if (piece === "b" || piece === "n") material += 3;
+  }
+  return material <= 14 ? "endgame" : ply <= 20 ? "opening" : "middlegame";
+}
+
 // Sample evenly within each phase, independent of the player's choice and the final result.
 // The budgets prevent very long games or a long opening repertoire from dominating the report.
 function samples(game: StrengthGame): Sample[] {
@@ -25,13 +35,7 @@ function samples(game: StrengthGame): Sample[] {
     const move = game.moves[i]!;
     const previous = game.moves[i - 1];
     const fen = previous?.fenAfter ?? STANDARD_START_FEN;
-    let material = 0;
-    for (const piece of fen.split(" ")[0]!.toLowerCase()) {
-      if (piece === "q") material += 9;
-      else if (piece === "r") material += 5;
-      else if (piece === "b" || piece === "n") material += 3;
-    }
-    const phase = material <= 14 ? "endgame" : move.ply <= 20 ? "opening" : "middlegame";
+    const phase = gamePhase(fen, move.ply);
     groups[phase].push({ phase, move, fen, inCheck: previous?.san.endsWith("+") ?? false });
   }
   // Vary the offsets across games so, for example, the same two move numbers
@@ -53,12 +57,17 @@ function samples(game: StrengthGame): Sample[] {
 
 // A bounded utility, not a calibrated win probability. A pawn near equality matters
 // more than an extra pawn when already winning. Mate 0 means the side to move is mated.
-function utility(score: EngineScore): number {
+export function utility(score: EngineScore): number {
   if (score.type === "mate") return score.value > 0 ? 1 : 0;
   return 1 / (1 + Math.exp(-score.value / 200));
 }
 
+export function decisionScore(loss: number) {
+  return 100 * Math.exp(-7 * Math.max(0, loss - 0.015));
+}
+
 interface Stats {
+  mistakeGames: Set<string>;
   total: number;
   count: number;
   bestMoves: number;
@@ -72,7 +81,7 @@ export async function scoreStrength(
   signal: AbortSignal, onProgress: (processed: number) => void
 ): Promise<StrengthReport> {
   const stats = new Map<StrengthSkill, Stats>(skills.map(({ key }) => [key, {
-    total: 0, count: 0, bestMoves: 0, mistakes: 0, worstLoss: 0.05
+    mistakeGames: new Set<string>(), total: 0, count: 0, bestMoves: 0, mistakes: 0, worstLoss: 0.05
   }]));
   const leading = new Set<StrengthGame>();
   const cache = new Map<string, EngineAnalysis>();
@@ -100,7 +109,7 @@ export async function scoreStrength(
       // The next position is evaluated for the opponent, including when the player was Black.
       const actual = played ? utility(played.score) : 1 - utility((await evaluate(move.fenAfter, 1)).variations[0]!.score);
       const loss = Math.max(0, baseline - actual);
-      const score = 100 * Math.exp(-7 * Math.max(0, loss - 0.015));
+      const score = decisionScore(loss);
       const bestSan = new ChessRules(fen).makeMove(bestUci).san;
       const keys: StrengthSkill[] = [phase];
       if (/[+#=]/u.test(bestSan) || baseline - utility(second.score) >= 0.1) keys.push("tactics");
@@ -115,7 +124,7 @@ export async function scoreStrength(
         bucket.total += score;
         bucket.count++;
         if (bestUci === move.uci) bucket.bestMoves++;
-        if (loss >= 0.1) bucket.mistakes++;
+        if (loss >= 0.1) { bucket.mistakes++; bucket.mistakeGames.add(game.id); }
         if (loss > bucket.worstLoss) {
           bucket.worstLoss = loss;
           bucket.example = {
@@ -129,7 +138,7 @@ export async function scoreStrength(
   }
 
   const dimensions: StrengthDimension[] = skills.map((skill) => {
-    const { total, count, bestMoves, mistakes, example } = stats.get(skill.key)!;
+    const { total, count, bestMoves, mistakes, mistakeGames, example } = stats.get(skill.key)!;
     let score = count >= minimumSamples ? Math.round(total / count) : null;
     let description = skill.description;
     if (skill.key === "conversion") {
@@ -142,7 +151,7 @@ export async function scoreStrength(
     }
     const advice = score !== null ? skill.advice : skill.key === "conversion"
       ? "至少需要 3 局曾明显占优的对局才能评分。" : "至少需要 3 个符合条件的局面才能评分。";
-    return { ...skill, description, advice, score, samples: count, ...(example ? { example } : {}) };
+    return { ...skill, description, advice, score, samples: count, mistakeGames: mistakeGames.size, ...(example ? { example } : {}) };
   });
   const rated = dimensions.flatMap(({ score }) => score === null ? [] : [score]);
   const wins = games.filter((game) => game.result === "win").length;

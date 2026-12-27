@@ -1,6 +1,7 @@
+import { DeepReview } from "./DeepReview.js";
 import { PlayLobby } from "./PlayLobby.js";
 import { ArrowRight, ArrowUpDown, BookOpen, ChevronRight, Clock3, Puzzle, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
 import type { PlatformEvent, ReviewMomentEvent } from "@chess-agent/event-protocol";
 import { displayEvaluation } from "./evaluation.js";
@@ -40,6 +41,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   readonly playing: boolean;
   readonly reviewing: boolean;
 }) {
+  const boardPanel = useRef<HTMLDivElement>(null);
   const [game, setGame] = useState<GameView>();
   const [recent, setRecent] = useState<readonly GameView[]>();
   const [listError, setListError] = useState("");
@@ -176,6 +178,20 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     finally { setBusy(false); }
   }
 
+  async function startReview(gameId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const { jobId: id } = await requestJson<{ jobId: string }>("/v1/reviews", { gameId });
+      setMoment(undefined);
+      setVariation(0);
+      setPly(undefined);
+      rememberReview(gameId, id);
+      setJob({ id, status: "queued", progress: 0 });
+      return id;
+    } finally { setBusy(false); }
+  }
+
   const path = game === undefined ? "" : `/v1/games/${encodeURIComponent(game.id)}`;
   async function changeGame(endpoint: string, data: object) {
     const next = await requestJson<GameView>(`${path}/${endpoint}`, data);
@@ -228,7 +244,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     </div>;
   }
   return <section className="workspace game-workspace">
-    <div className="board-panel">
+    <div ref={boardPanel} className="board-panel">
       {player(bottom === "white" ? "black" : "white")}
       {evaluation ? <div className="board-stage">
         <div className="evaluation-bar" aria-label={`Stockfish 白方评分 ${evaluation.label}`}>
@@ -238,6 +254,11 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         {board}
       </div> : board}
       {player(bottom)}
+      {reviewing && moment && <div className="card-actions variation-nav">
+        <button disabled={variation === 0} onClick={() => setVariation(variation - 1)}>上一步</button>
+        <span>{variation === 0 ? `${Math.ceil(moment.ply / 2)}${moment.ply % 2 ? "." : "..."} ${moveLabel(moment.fenBefore, moment.playedMove)} 落子前` : `最佳变化 ${variation}/${moment.bestLine.length}`}</span>
+        <button disabled={variation >= moment.bestLine.length} onClick={() => setVariation(variation + 1)}>下一步</button>
+      </div>}
       {game && <div className="game-actions">
         {!reviewing && game.status === "created" && <button disabled={busy} onClick={() => void task(() => changeGame("actions", { action: "cancel" }))}>取消挑战</button>}
         {!reviewing && game.status === "started" && <>
@@ -293,14 +314,19 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
       {playing && connected && !live(game?.status ?? "") && <PlayLobby busy={busy || !ready} color={color}
         setColor={setColor} task={task} openGame={openGame} />}
       {reviewing && game && live(game.status) && <p>请先结束当前对局，或从下方选择一盘已结束的棋局。</p>}
-      {reviewing && completed && <button className="review-action" disabled={busy || jobId !== undefined} onClick={() => void task(async () => {
-        const { jobId: id } = await requestJson<{ jobId: string }>("/v1/reviews", { gameId: game.id });
-        setMoment(undefined);
-        setVariation(0);
-        rememberReview(game.id, id);
-        setJob({ id, status: "queued", progress: 0 });
-      })}>{jobId ? "正在复盘…" : job?.result ? "重新复盘" : "开始 Stockfish 复盘"}</button>}
-      {reviewing && job && <section className="analysis-progress">
+      {reviewing && completed && <DeepReview key={game.id} job={job} busy={busy}
+        start={() => startReview(game.id)} selected={moment?.ply} select={(target) => {
+          const entry = moments.find(item => item.ply === target);
+          if (!entry) return;
+          setMoment(entry);
+          setPly(entry.ply - 1);
+          setVariation(0);
+          const board = boardPanel.current;
+          if (board && (board.getBoundingClientRect().top < 0 || window.innerWidth <= 780)) {
+            board.scrollIntoView({ block: "start" });
+          }
+        }} />}
+      {reviewing && job && !job.result && <section className="analysis-progress">
         <div><strong>Stockfish</strong><span>{job.error?.message ?? `${jobLabels[job.status]} · ${job.progress}%`}</span></div>
         <progress value={job.progress} max="100" />
       </section>}
@@ -315,11 +341,6 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
           </button>)}
         </div>
         {evaluation && <p>{evaluation.summary}</p>}
-        {moment && <div className="card-actions variation-nav">
-          <button disabled={variation === 0} onClick={() => setVariation(variation - 1)}>上一步</button>
-          <span>{variation === 0 ? "落子前" : `最佳变化 ${variation}/${moment.bestLine.length}`}</span>
-          <button disabled={variation >= moment.bestLine.length} onClick={() => setVariation(variation + 1)}>下一步</button>
-        </div>}
       </section>}
       {reviewing && job?.status === "succeeded" && <Coach key={job.id} ready={ready}
         context={{ jobId: job.id, ...(position ? { ply: position.ply } : {}),

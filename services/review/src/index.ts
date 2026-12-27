@@ -44,6 +44,12 @@ export interface ReviewArtifact {
   readonly criticalMoments: readonly CriticalMoment[];
   readonly positions: readonly ReviewedPosition[];
   readonly analyzedPositions: number;
+  /** Optional for reviews saved before deep analysis was available. */
+  readonly gameSummary?: {
+    readonly color: "white" | "black";
+    readonly result: ChessGame["result"];
+    readonly moves: readonly string[];
+  };
 }
 
 export interface ReviewServiceOptions {
@@ -156,6 +162,11 @@ export class GameReviewService {
         id: reviewId,
         gameId,
         requestedBy,
+        gameSummary: {
+          color: game.blackUserId === requestedBy ? "black" : "white",
+          result: game.result,
+          moves: game.moves.map((move) => move.san)
+        },
         generatedAt: this.#now().toISOString(),
         engineDepth: this.#depth,
         criticalMoments: selectCriticalMoments(game, positions, analyses, this.#maxMoments),

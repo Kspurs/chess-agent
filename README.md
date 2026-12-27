@@ -42,6 +42,27 @@ Use `CHESS_AGENT_API_URL` for a non-default API address and `CHESS_AGENT_TOKEN`
 to use the configured CLI account. Open **Accounts** in Web to authorize Lichess
 or link a Chess.com public profile.
 
+### Web deep review
+
+In **对局复盘**, select a completed standard Lichess game and click **一键 AI 深度复盘**.
+Web starts or reuses the Stockfish job and requests commentary after it completes.
+Select a note to return to the position before the move and step through the engine line.
+**仅运行 Stockfish** remains available without sending a game to the model.
+
+The report averages the decision scores described below across the player's own moves
+in each phase. A move matching the engine's first choice scores 100. A phase with
+no decisions has no score. The five largest qualifying losses across both sides
+are candidates for annotations. The model receives the game moves, selected
+positions, engine lines and a training focus selected from recent performance. History uses up
+to 50 public games from the linked Lichess account, or a linked Chess.com
+profile if Lichess is absent. The report still works when history is unavailable.
+If the coach fails or returns mismatched notes, the engine report remains available for retry.
+
+POST an empty object to `/v1/reviews/:jobId/deep` for a completed review and
+poll GET on the same path with the same credentials. The service checks game
+ownership and ongoing games, shares the strength queue and coach rate limit,
+and caches generated reports in memory for 30 minutes or until restart.
+
 ### Strength reports
 
 Select **棋力分析** and enter a public username. Linked profiles prefill the
