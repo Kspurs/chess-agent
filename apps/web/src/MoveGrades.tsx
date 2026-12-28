@@ -2,6 +2,7 @@ import { BookOpen, Check, ChevronLeft, ChevronRight, Circle, Star } from "lucide
 import { useEffect, useMemo, useState } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
 import { requestJson, type GameView, type ReviewJob } from "./index.js";
+import type { ReviewSummary } from "./review-summary.js";
 import { displayEvaluation } from "./evaluation.js";
 import { annotateMoves, applyBook, grades, type Annotation, type Grade } from "./move-grades.js";
 import "./move-grades.css";
@@ -32,17 +33,30 @@ export function GradeBadge({ grade }: { grade: Grade }) {
   </b>;
 }
 
-export function MoveGrades({ annotations, moves, report, ply, select }: {
+export function MoveGrades({ annotations, moves, report, ply, select, summary }: {
+  summary: ReviewSummary;
   annotations: readonly Annotation[]; moves: Moves; report: Report; ply: number; select: (ply: number) => void;
 }) {
   const current = annotations[ply - 1];
   const before = report.positions?.find(p => p.ply === ply - 1);
   const after = report.positions?.find(p => p.ply === ply);
-  const counts = new Map<Grade, number[]>();
-  annotations.forEach(({ grade }, i) => {
-    if (!counts.has(grade)) counts.set(grade, []);
-    counts.get(grade)!.push(i + 1);
-  });
+  const maximum = Math.max(1, ...summary.rows.flatMap(row => [row.white.length, row.black.length]));
+  function accuracy(side: "white" | "black") {
+    const { accuracy, count } = summary[side];
+    return <div className={"accuracy " + side}>
+      <span>{side === "white" ? "白方" : "黑方"} · {count} 手</span>
+      <strong>{accuracy === null ? "—" : accuracy.toFixed(1) + "%"}</strong>
+    </div>;
+  }
+  function countButton(grade: Grade, side: "white" | "black", plies: number[]) {
+    const label = (side === "white" ? "白方" : "黑方") + grades[grade][0];
+    return <button disabled={!plies.length} aria-label={label + " " + plies.length + " 手"}
+      title={plies.length ? "跳到下一处" + label : label}
+      aria-pressed={plies.includes(ply)} onClick={() => select(plies.find(p => p > ply) ?? plies[0]!)}>
+      <b>{plies.length}</b>
+      <i style={{ width: (plies.length / maximum) * 100 + "%", backgroundColor: grades[grade][3] }} />
+    </button>;
+  }
   let best;
   if (before?.bestMove) {
     try { best = new ChessRules(before.fen).makeMove(before.bestMove).san; }
@@ -63,16 +77,16 @@ export function MoveGrades({ annotations, moves, report, ply, select }: {
       <small>{before && after && <>白方评分 {displayEvaluation(before).label} → {displayEvaluation(after).label}</>}
         {best && <> · 首选 <b>{best}</b></>}</small>
     </div>}
-    <small>双方着法统计 · 点击类别跳转</small>
-    <div className="grade-counts" aria-label="双方着法统计">
-      {(Object.keys(grades) as Grade[]).map(grade => {
-        const plies = counts.get(grade);
-        if (!plies) return null;
-        return <button key={grade} title={"跳到下一处" + grades[grade][0]} aria-pressed={grade === current?.grade}
-          onClick={() => select(plies.find(p => p > ply) ?? plies[0]!)}>
-          <GradeBadge grade={grade} />{grades[grade][0]} <b>{plies.length}</b>
-        </button>;
-      })}
+    <div className="accuracy-pair" aria-label="双方准确率">
+      {accuracy("white")}<strong>准确率</strong>{accuracy("black")}
     </div>
+    <div className="grade-counts" aria-label="双方着法统计">
+      {summary.rows.map(({ grade, white, black }) => <div key={grade}>
+        {countButton(grade, "white", white)}
+        <span><GradeBadge grade={grade} />{grades[grade][0]}</span>
+        {countButton(grade, "black", black)}
+      </div>)}
+    </div>
+    <small>点击两侧数字跳转。准确率按引擎评分变化估算，仅计入有完整评分的着法。</small>
   </div>;
 }

@@ -1,8 +1,10 @@
+import { ReviewCurve } from "./ReviewCurve.js";
+import { summarizeReview } from "./review-summary.js";
 import { GradeBadge, MoveGrades, useAnnotations } from "./MoveGrades.js";
 import { DeepReview } from "./DeepReview.js";
 import { PlayLobby } from "./PlayLobby.js";
 import { ArrowRight, ArrowUpDown, BookOpen, ChevronRight, Clock3, Puzzle, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChessRules } from "@chess-agent/chess-domain";
 import type { PlatformEvent, ReviewMomentEvent } from "@chess-agent/event-protocol";
 import { displayEvaluation } from "./evaluation.js";
@@ -223,6 +225,8 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const canMove = !reviewing && !busy && game?.variant === "standard" && game.status === "started" && new ChessRules(fen).state().turn === boardColor;
   const completed = game !== undefined && !live(game.status) && game.moves.length > 0 && game.variant === "standard";
   const annotations = useAnnotations(game?.moves, reviewing && completed ? job?.result : undefined);
+  const summary = useMemo(() => annotations && game && job?.result
+    ? summarizeReview(game.moves, job.result.positions ?? [], annotations) : undefined, [game, job, annotations]);
   const history = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = history.current;
@@ -231,6 +235,11 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     const offset = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
     if (offset < 0 || offset + active.clientHeight > list.clientHeight) list.scrollTop += offset - list.clientHeight / 2;
   }, [historyPly, annotations]);
+
+  function revealBoard() {
+    const board = boardPanel.current;
+    if (board && board.getBoundingClientRect().top < 0) board.scrollIntoView({ block: "start" });
+  }
 
   function selectMove(target: number) {
     setPly(target);
@@ -311,6 +320,8 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         <h1>{reviewing ? "对局复盘" : "在线对弈"}</h1>
         <button onClick={() => setFlipped(!flipped)}><ArrowUpDown size={15} />翻转棋盘</button>
       </div>
+      {summary && game && <ReviewCurve key={game.id} moves={game.moves} points={summary.points}
+        ply={historyPly ?? 0} select={selectMove} reveal={revealBoard} />}
       {game && game.moves.length > 0 && <div ref={history} className={annotations ? "move-history graded" : "move-history"} aria-label="着法记录">
         {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, index) => <div key={index}>
           <span>{index + 1}.</span>
@@ -322,7 +333,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
           })}
         </div>)}
       </div>}
-      {annotations && game && job?.result && <MoveGrades annotations={annotations} moves={game.moves}
+      {annotations && summary && game && job?.result && <MoveGrades summary={summary} annotations={annotations} moves={game.moves}
         report={job.result} ply={moment?.ply ?? historyPly ?? 0} select={selectMove} />}
       {!connected && <div className="connect-panel">
         <h2>{reviewing ? "从最近的棋局开始" : "连接 Lichess 开始对弈"}</h2>
@@ -341,10 +352,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
           setMoment(entry);
           setPly(entry.ply - 1);
           setVariation(0);
-          const board = boardPanel.current;
-          if (board && (board.getBoundingClientRect().top < 0 || window.innerWidth <= 780)) {
-            board.scrollIntoView({ block: "start" });
-          }
+          revealBoard();
         }} />}
       {reviewing && job && !job.result && <section className="analysis-progress">
         <div><strong>Stockfish</strong><span>{job.error?.message ?? `${jobLabels[job.status]} · ${job.progress}%`}</span></div>

@@ -1,0 +1,22 @@
+.review-curve { display: grid; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.review-curve > div:first-child, .curve-axis { display: flex; align-items: center; justify-content: space-between; }
+.review-curve output { color: var(--purple); font-weight: 600; }
+.curve-track {
+  height: 100px; position: relative; overflow: hidden;
+  background: #e6e8f0; border: 1px solid var(--line); border-radius: 8px;
+}
+.curve-track svg, .curve-track input { position: absolute; inset: 0; width: 100%; height: 100%; }
+.curve-track input {
+  margin: 0; padding: 0; border: none; border-radius: 0; opacity: 0; cursor: crosshair;
+  appearance: none; touch-action: pan-y;
+}
+.curve-track input::-webkit-slider-thumb { appearance: none; width: 1px; height: 100px; }
+.curve-track input::-moz-range-thumb { width: 1px; height: 100px; border: none; }
+.curve-track:focus-within { outline: 2px solid var(--purple); outline-offset: 2px; }
+.curve-pin { position: absolute; inset-block: 0; width: 1px; background: #949ab0; }
+.curve-pin.selected { width: 2px; background: #8975ff; transform: translateX(-50%); }
+.curve-pin i {
+  position: absolute; left: 50%; width: 9px; height: 9px; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 2px solid white; background: var(--purple); box-shadow: 0 1px 3px #23264459;
+}
+.curve-axis { color: var(--muted); font-size: 11px; }

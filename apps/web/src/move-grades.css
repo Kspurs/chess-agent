@@ -22,5 +22,25 @@
 .grade-reason { background: #f6f7fb; border-radius: 9px; padding: 9px 12px; }
 .grade-reason small { font-variant-numeric: tabular-nums; }
 .grade-reason b { color: var(--purple); }
-.grade-counts { display: flex; flex-wrap: wrap; gap: 5px; }
-.grade-counts button { min-height: 30px; font-size: 12px; padding: 4px 7px; gap: 5px; }
+.accuracy-pair, .grade-counts > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) 94px minmax(0, 1fr); align-items: center;
+  font-variant-numeric: tabular-nums; text-align: center; font-size: 12px;
+}
+.accuracy-pair { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 2px; }
+.accuracy-pair > strong { color: var(--body); font-size: 13px; }
+.accuracy { border: 1px solid var(--line); border-radius: 9px; padding-block: 6px; }
+.accuracy.black { color: white; background: #363c51; border-color: #363c51; }
+.accuracy strong { display: block; font-size: 20px; }
+.grade-counts > div > span { display: flex; gap: 6px; padding-left: 10px; align-items: center; }
+.grade-counts button {
+  display: grid; grid-template-columns: 3ch minmax(0, 1fr); min-height: 29px; gap: 5px;
+  padding: 2px 4px; border: none; border-radius: 5px;
+}
+.grade-counts button:last-child { grid-template-columns: minmax(0, 1fr) 3ch; }
+.grade-counts button:last-child b { order: 1; }
+.grade-counts button:first-child i { justify-self: end; }
+.grade-counts button:disabled { opacity: 1; color: var(--muted); }
+.grade-counts button i { height: 5px; border-radius: 3px; }
+@media (min-width: 781px) and (min-height: 720px) {
+  .game-workspace:has(.review-curve) .board-panel { position: sticky; top: 14px; }
+}
