@@ -1,0 +1,26 @@
+.grade-badge {
+  display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px;
+  border-radius: 50%; color: white; font: bold 12px/1 Arial, sans-serif;
+}
+.grade-badge svg { width: 68%; height: 68%; stroke-width: 2.5; }
+.grade-badge[data-grade=good] svg { width: 40%; height: 40%; }
+.board-grade {
+  position: absolute; pointer-events: none; z-index: 4; transform: translate(-50%, -50%);
+}
+.board-grade .grade-badge {
+  width: clamp(17px, 4.8cqi, 34px); height: auto; aspect-ratio: 1;
+  font-size: clamp(11px, 3cqi, 22px); box-shadow: 0 0 0 1.5px white, 0 2px 5px #15172955;
+}
+.move-history.graded { grid-template-columns: repeat(auto-fill, minmax(min(193px, 100%), 1fr)); }
+.move-history.graded button { gap: 5px; font-variant-numeric: tabular-nums; }
+.move-grades { display: grid; gap: 10px; }
+.grade-navigation { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.grade-navigation button { padding: 5px 7px; min-height: 32px; }
+.grade-navigation strong { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.grade-navigation .grade-badge { width: 24px; height: 24px; font-size: 15px; }
+.grade-navigation small { font-weight: 400; }
+.grade-reason { background: #f6f7fb; border-radius: 9px; padding: 9px 12px; }
+.grade-reason small { font-variant-numeric: tabular-nums; }
+.grade-reason b { color: var(--purple); }
+.grade-counts { display: flex; flex-wrap: wrap; gap: 5px; }
+.grade-counts button { min-height: 30px; font-size: 12px; padding: 4px 7px; gap: 5px; }

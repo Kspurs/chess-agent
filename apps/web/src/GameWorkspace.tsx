@@ -1,3 +1,4 @@
+import { GradeBadge, MoveGrades, useAnnotations } from "./MoveGrades.js";
 import { DeepReview } from "./DeepReview.js";
 import { PlayLobby } from "./PlayLobby.js";
 import { ArrowRight, ArrowUpDown, BookOpen, ChevronRight, Clock3, Puzzle, UserRound } from "lucide-react";
@@ -133,8 +134,8 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         if (controller.signal.aborted) return;
         setJob(next);
         if (next.status === "succeeded" && next.result) {
-          const first = next.result.criticalMoments[0];
-          const initialPly = first ? first.ply - 1 : next.result.positions?.[0]?.ply;
+          const first = next.result.criticalMoments.find(m => m.playedMove !== m.bestMove);
+          const initialPly = first?.ply ?? next.result.positions?.[1]?.ply ?? 0;
           setPly((selected) => selected ?? initialPly);
         }
         setError("");
@@ -201,7 +202,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     });
   }
 
-  const moments = job?.result?.criticalMoments ?? [];
+  const moments = job?.result?.criticalMoments.filter(m => m.playedMove !== m.bestMove) ?? [];
   const positions = job?.result?.positions ?? [];
   const position = positions.find((entry) => entry.ply === ply);
   const evaluation = reviewing && position && variation === 0 ? displayEvaluation(position) : undefined;
@@ -221,10 +222,26 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const boardColor = game?.orientation ?? color;
   const canMove = !reviewing && !busy && game?.variant === "standard" && game.status === "started" && new ChessRules(fen).state().turn === boardColor;
   const completed = game !== undefined && !live(game.status) && game.moves.length > 0 && game.variant === "standard";
+  const annotations = useAnnotations(game?.moves, reviewing && completed ? job?.result : undefined);
+  const history = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = history.current;
+    const active = list?.querySelector("button.active");
+    if (!list || !active) return;
+    const offset = active.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (offset < 0 || offset + active.clientHeight > list.clientHeight) list.scrollTop += offset - list.clientHeight / 2;
+  }, [historyPly, annotations]);
+
+  function selectMove(target: number) {
+    setPly(target);
+    setMoment(undefined);
+    setVariation(0);
+  }
   const clock = game?.clock;
   const bottom = flipped ? (boardColor === "white" ? "black" : "white") : boardColor;
   const board = <Board key={game?.id ?? "initial"} fen={fen} lastMove={lastMove}
     bestMove={reviewing && variation === 0 ? position?.bestMove : undefined}
+    grade={historyPly && !moment ? annotations?.[historyPly - 1]?.grade : undefined}
     orientation={bottom}
     onMove={canMove ? (move) => void task(() => changeGame("moves", { move, revision: game.revision })) : undefined} />;
   function clockLabel(side: "white" | "black") {
@@ -294,16 +311,19 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         <h1>{reviewing ? "对局复盘" : "在线对弈"}</h1>
         <button onClick={() => setFlipped(!flipped)}><ArrowUpDown size={15} />翻转棋盘</button>
       </div>
-      {game && game.moves.length > 0 && <div className="move-history" aria-label="着法记录">
+      {game && game.moves.length > 0 && <div ref={history} className={annotations ? "move-history graded" : "move-history"} aria-label="着法记录">
         {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, index) => <div key={index}>
           <span>{index + 1}.</span>
           {game.moves.slice(index * 2, index * 2 + 2).map((move, indexInTurn) => {
             const movePly = index * 2 + indexInTurn + 1;
+            const mark = annotations?.[movePly - 1];
             return <button key={movePly} className={historyPly === movePly ? "active" : ""} disabled={!reviewing || !completed}
-              onClick={() => { setPly(movePly); setMoment(undefined); setVariation(0); }}>{move.san}</button>;
+              onClick={() => selectMove(movePly)}>{move.san}{mark && <GradeBadge grade={mark.grade} />}</button>;
           })}
         </div>)}
       </div>}
+      {annotations && game && job?.result && <MoveGrades annotations={annotations} moves={game.moves}
+        report={job.result} ply={moment?.ply ?? historyPly ?? 0} select={selectMove} />}
       {!connected && <div className="connect-panel">
         <h2>{reviewing ? "从最近的棋局开始" : "连接 Lichess 开始对弈"}</h2>
         <p>{reviewing ? "同步已结束的对局，查看 Stockfish 评分、最佳着法和 AI 教练的讲解。" : "向好友发出挑战、匹配随机棋友，或选择不同等级的电脑对手。"}</p>

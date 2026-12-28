@@ -1,4 +1,6 @@
 import { useContext, useId, useMemo, useState, type CSSProperties } from "react";
+import { GradeBadge } from "./MoveGrades.js";
+import type { Grade } from "./move-grades.js";
 import { Chessboard } from "react-chessboard";
 import { ChessRules } from "@chess-agent/chess-domain";
 import { AppearanceContext, palettes, pieceSets } from "./Appearance.js";
@@ -9,12 +11,13 @@ const notation = { fontSize: "clamp(9px, 2.25cqi, 15px)", fontWeight: 700, lineH
 interface BoardProps {
   readonly fen: string;
   readonly orientation?: "white" | "black";
+  readonly grade?: Grade | undefined;
   readonly lastMove?: string | undefined;
   readonly bestMove?: string | undefined;
   readonly onMove?: ((uci: string) => void) | undefined;
 }
 
-export function Board({ fen, orientation = "white", lastMove, bestMove, onMove }: BoardProps) {
+export function Board({ fen, orientation = "white", lastMove, bestMove, grade, onMove }: BoardProps) {
   const id = useId();
   const { palette, shape } = useContext(AppearanceContext);
   const [, light, dark] = palettes[palette];
@@ -49,6 +52,9 @@ export function Board({ fen, orientation = "white", lastMove, bestMove, onMove }
     return true;
   }
 
+  const file = lastMove ? lastMove.charCodeAt(2) - 97 : 0;
+  const rank = Number(lastMove?.[3]);
+  const white = orientation === "white";
   return <div className="board-frame" role="group" aria-label="国际象棋棋盘">
       <Chessboard options={{
         id,
@@ -78,6 +84,10 @@ export function Board({ fen, orientation = "white", lastMove, bestMove, onMove }
           setSelection(selected !== square && legalMoves.some(({ from }) => from === square) ? { fen, square } : undefined);
         }
       }} />
+    {grade && lastMove && <div className="board-grade" style={{
+      left: ((white ? file : 7 - file) + 0.75) * 12.5 + "%",
+      top: ((white ? 8 - rank : rank - 1) + 0.25) * 12.5 + "%"
+    }}><GradeBadge grade={grade} /></div>}
     {choosing && <div className="promotion-picker" role="dialog" aria-label="升变选择">
       <span>选择升变</span>
       {promotion.moves.map((move) => <button key={move.uci} onClick={() => {
