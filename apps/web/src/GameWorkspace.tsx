@@ -1,3 +1,5 @@
+import { RetryReview } from "./RetryReview.js";
+import { retryMoves } from "./retry-moves.js";
 import { ReviewCurve } from "./ReviewCurve.js";
 import { summarizeReview } from "./review-summary.js";
 import { GradeBadge, MoveGrades, useAnnotations } from "./MoveGrades.js";
@@ -227,6 +229,9 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const annotations = useAnnotations(game?.moves, reviewing && completed ? job?.result : undefined);
   const summary = useMemo(() => annotations && game && job?.result
     ? summarizeReview(game.moves, job.result.positions ?? [], annotations) : undefined, [game, job, annotations]);
+  const exercises = useMemo(() => annotations && game && job?.result
+    ? retryMoves(game.moves, job.result.positions ?? [], annotations).filter(item => item.before.perspective === game.orientation)
+    : [], [game, job, annotations]);
   const history = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = history.current;
@@ -320,6 +325,9 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         <h1>{reviewing ? "对局复盘" : "在线对弈"}</h1>
         <button onClick={() => setFlipped(!flipped)}><ArrowUpDown size={15} />翻转棋盘</button>
       </div>
+      {summary && (exercises.length
+        ? <RetryReview key={job?.id} exercises={exercises} startPly={moment?.ply ?? historyPly ?? 0} />
+        : <small>本局暂无可重试的我方失误。</small>)}
       {summary && game && <ReviewCurve key={game.id} moves={game.moves} points={summary.points}
         ply={historyPly ?? 0} select={selectMove} reveal={revealBoard} />}
       {game && game.moves.length > 0 && <div ref={history} className={annotations ? "move-history graded" : "move-history"} aria-label="着法记录">

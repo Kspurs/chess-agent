@@ -30,7 +30,7 @@ export function bookLength(moves: readonly Move[], lines: readonly { moves: stri
 }
 
 // Relative to the side to move. Mate zero means that side has been checkmated.
-function score({ score: { type, value } }: Position) {
+export function engineValue({ score: { type, value } }: Pick<Position, "score">) {
   if (type === "centipawn") return value;
   return value > 0 ? 100000 - value : -100000 - value;
 }
@@ -70,8 +70,8 @@ function classify(move: Move, before: Position | undefined, after: Position | un
     return { grade: "unknown", reason: "缺少相邻局面评分，可重新运行 Stockfish。" };
   }
   const best = before.bestMove === move.uci;
-  const start = score(before);
-  const end = -score(after);
+  const start = engineValue(before);
+  const end = -engineValue(after);
   const loss = best ? 0 : Math.max(0, start - end);
   if (after.score.type === "mate" && after.score.value === 0) {
     return { grade: "best", reason: "这一步直接将死对手。" };
@@ -88,7 +88,7 @@ function classify(move: Move, before: Position | undefined, after: Position | un
     const reply = sacrifice(before, after, move);
     if (reply) return { grade: "brilliant", reason: "引擎首选的弃子妙手。对方可以走 " + reply + " 接受弃子。" };
   }
-  if (best && previous && previous.bestMove !== previousMove?.uci && score(previous) >= -50
+  if (best && previous && previous.bestMove !== previousMove?.uci && engineValue(previous) >= -50
     && start >= 100 && end >= 100 && new ChessRules(before.fen).legalMoves().length > 1) {
     return { grade: "great", reason: "抓住对手上一手的失误，走出引擎首选并取得明显优势。" };
   }

@@ -25,14 +25,8 @@ export async function loadEventSnapshot(sessionId: string, after = 0): Promise<r
   return Array.isArray(body.events) ? body.events as PlatformEvent[] : [];
 }
 
-export async function analyzePosition(fen: string): Promise<Omit<ReviewPositionEvent, "ply">> {
-  const response = await fetch("/v1/analysis/position", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ fen })
-  });
-  if (!response.ok) throw new Error(await apiError(response));
-  return await response.json() as Omit<ReviewPositionEvent, "ply">;
+export function analyzePosition(fen: string, signal?: AbortSignal): Promise<Omit<ReviewPositionEvent, "ply">> {
+  return requestJson("/v1/analysis/position", { fen }, signal);
 }
 
 export interface PuzzleMoveResponse {
