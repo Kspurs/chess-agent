@@ -184,8 +184,8 @@ export class FileStateStore implements CommunityStore, MeetupStore, ChessComProf
     return (await this.#read()).reviewJobs?.[id];
   }
 
-  async saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void> {
-    const entry = { owner, job, ...(gameId === undefined ? {} : { gameId }) };
+  async saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId, imported?: StoredReviewJob["imported"]): Promise<void> {
+    const entry = { owner, job, ...(imported ? { imported } : {}), ...(gameId === undefined ? {} : { gameId }) };
     await this.#mutate((state) => ({ ...state, reviewJobs: { ...(state.reviewJobs ?? {}), [id]: entry } }));
   }
 

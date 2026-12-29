@@ -1,3 +1,4 @@
+import { ReviewSources, type ReviewSource } from "./ReviewSources.js";
 import { RetryReview } from "./RetryReview.js";
 import { retryMoves } from "./retry-moves.js";
 import { ReviewCurve } from "./ReviewCurve.js";
@@ -40,14 +41,19 @@ function rememberReview(gameId: string, jobId?: string) {
   } catch { /* Storage can be disabled. */ }
 }
 
-export function GameWorkspace({ connected, ready, playing, reviewing }: {
+export function GameWorkspace({ connected, ready, playing, reviewing, chessCom }: {
+  readonly chessCom: string | undefined;
   readonly connected: boolean;
   readonly ready: boolean;
   readonly playing: boolean;
   readonly reviewing: boolean;
 }) {
   const boardPanel = useRef<HTMLDivElement>(null);
-  const [game, setGame] = useState<GameView>();
+  const [online, setOnline] = useState<GameView>();
+  const [imported, setImported] = useState<GameView>();
+  const [choice, setChoice] = useState<ReviewSource>();
+  const source = choice ?? (!connected && chessCom ? "chesscom" : "lichess");
+  const game = reviewing && source !== "lichess" ? imported : online;
   const [recent, setRecent] = useState<readonly GameView[]>();
   const [listError, setListError] = useState("");
   const [error, setError] = useState("");
@@ -72,7 +78,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     return () => controller.abort();
   }, [connected]);
 
-  const sessionId = game?.sessionId;
+  const sessionId = online?.sessionId;
   useEffect(() => {
     if (sessionId === undefined) return;
     const activeSession = sessionId;
@@ -83,7 +89,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
       sequence = event.sequence;
       if (event.type === "board.position_changed") {
         const { gameId, fen, status, moves, drawOffer } = event.payload;
-        setGame((current) => {
+        setOnline((current) => {
           if (current?.sessionId !== activeSession || current.id !== gameId || !live(current.status)) return current;
           const revision = moves?.length ?? current.revision;
           if (revision < current.revision) return current;
@@ -94,12 +100,12 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         const { gameId, whiteMs, blackMs, running } = event.payload;
         setClockReceived(Date.now());
         setNow(Date.now());
-        setGame((current) => current?.id === gameId && current.sessionId === sessionId
+        setOnline((current) => current?.id === gameId && current.sessionId === sessionId
           ? { ...current, clock: { whiteMs, blackMs, running } } : current);
       }
       if (event.type === "game.completed") {
         const { gameId, result } = event.payload;
-        setGame((current) => current?.id === gameId && current.sessionId === sessionId
+        setOnline((current) => current?.id === gameId && current.sessionId === sessionId
           ? { ...current, status: live(current.status) ? "finished" : current.status, result } : current);
       }
       setStreamLost(false);
@@ -127,7 +133,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
 
   const jobId = job?.status === "queued" || job?.status === "running" ? job.id : undefined;
   useEffect(() => {
-    if (jobId === undefined || !game?.id) return;
+    if (!reviewing || jobId === undefined || !game?.id) return;
     const activeJob = jobId;
     const gameId = game.id;
     const controller = new AbortController();
@@ -158,18 +164,30 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [jobId, game?.id]);
+  }, [jobId, game?.id, reviewing]);
 
-  function openGame(next: GameView) {
+  function resetReview(next?: GameView) {
     setNotice("");
-    setGame(next);
-    setJob(live(next.status) ? undefined : storedReview(next.id));
+    setError("");
+    setJob(next && !live(next.status) ? storedReview(next.id) : undefined);
     setPly(undefined);
     setMoment(undefined);
     setVariation(0);
+    setFlipped(false);
+  }
+
+  function openGame(next: GameView) {
+    resetReview(next);
+    if (next.imported) {
+      setImported(next);
+      revealBoard();
+      return;
+    }
+    setChoice("lichess");
+    setImported(undefined);
+    setOnline(next);
     setClockReceived(Date.now());
     setNow(Date.now());
-    setFlipped(false);
     setStreamLost(false);
   }
 
@@ -187,7 +205,13 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
     setBusy(true);
     setError("");
     try {
-      const { jobId: id } = await requestJson<{ jobId: string }>("/v1/reviews", { gameId });
+      const info = game?.imported;
+      const { jobId: id } = info
+        ? await requestJson<{ jobId: string }>("/v1/review-imports/start", {
+            id: gameId, source: info.source, color: game?.orientation, username: info.username,
+            ...(info.source === "pgn" ? { pgn: info.pgn } : {})
+          })
+        : await requestJson<{ jobId: string }>("/v1/reviews", { gameId });
       setMoment(undefined);
       setVariation(0);
       setPly(undefined);
@@ -200,7 +224,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
   const path = game === undefined ? "" : `/v1/games/${encodeURIComponent(game.id)}`;
   async function changeGame(endpoint: string, data: object) {
     const next = await requestJson<GameView>(`${path}/${endpoint}`, data);
-    setGame((current) => {
+    setOnline((current) => {
       if (current?.id !== next.id || next.revision < current.revision || (!live(current.status) && live(next.status))) return current;
       return { ...current, ...next };
     });
@@ -267,9 +291,10 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
 
   function player(side: "white" | "black") {
     const current = game?.status === "started" && !reviewing && clock?.running === side;
+    const playerName = game?.imported?.[side];
     return <div className="player">
       <span className={"player-icon " + side}><UserRound size={19} /></span>
-      <b>{side === "white" ? "白方" : "黑方"}</b>
+      <b className="review-player">{playerName || (side === "white" ? "白方" : "黑方")}</b>
       {game && <small>{game.orientation === side ? "我" : game.mode === "computer" ? "Lichess 电脑" : "对手"}</small>}
       {clock && !reviewing && <span className={current ? "clock running" : "clock"}><Clock3 size={16} />{clockLabel(side)}</span>}
     </div>;
@@ -306,18 +331,18 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         </>}
         {completed && <>
           <button disabled={busy} onClick={() => void task(async () => {
-            const { pgn } = await requestJson<{ pgn: string }>(path + "/pgn");
+            const { pgn } = game.imported ?? await requestJson<{ pgn: string }>(path + "/pgn");
             await navigator.clipboard.writeText(pgn);
             setNotice("已复制 PGN。");
           })}>复制 PGN</button>
-          {game.mode === "human" && <button disabled={busy} onClick={() => void task(async () => {
+          {!game.imported && game.mode === "human" && <button disabled={busy} onClick={() => void task(async () => {
             await requestJson(path + "/rematch", {});
             setNotice("已发送 5+3 再战邀请。");
           })}>再战一局 · 5+3</button>}
         </>}
       </div>}
       {notice && <p role="status">{notice}</p>}
-      {game && <p className="feature-status" role="status">{game.status === "created" ? "等待对方接受挑战。" : `棋局 ${game.id} · ${gameLabels[game.status] ?? game.status}${live(game.status) ? "" : ` · ${game.result}`}`}</p>}
+      {game && <p className="feature-status" role="status">{game.status === "created" ? "等待对方接受挑战。" : `${game.imported ? (game.imported.source === "pgn" ? "PGN" : "Chess.com") : "棋局 " + game.id} · ${gameLabels[game.status] ?? game.status}${live(game.status) ? "" : ` · ${game.result}`}`}</p>}
       {streamLost && game && live(game.status) && <p role="status">正在重新连接棋局…</p>}
     </div>
     <div className="feature-panel">
@@ -325,10 +350,16 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         <h1>{reviewing ? "对局复盘" : "在线对弈"}</h1>
         <button onClick={() => setFlipped(!flipped)}><ArrowUpDown size={15} />翻转棋盘</button>
       </div>
+      {reviewing && <ReviewSources source={source} linked={chessCom} busy={busy || !ready} current={game}
+        choose={key => {
+          setChoice(key);
+          setImported(undefined);
+          resetReview(key === "lichess" ? online : undefined);
+        }} open={openGame} />}
       {summary && (exercises.length
-        ? <RetryReview key={job?.id} exercises={exercises} startPly={moment?.ply ?? historyPly ?? 0} />
+        ? <RetryReview key={"retry-" + job?.id} exercises={exercises} startPly={moment?.ply ?? historyPly ?? 0} />
         : <small>本局暂无可重试的我方失误。</small>)}
-      {summary && game && <ReviewCurve key={game.id} moves={game.moves} points={summary.points}
+      {summary && game && <ReviewCurve key={"curve-" + game.id} moves={game.moves} points={summary.points}
         ply={historyPly ?? 0} select={selectMove} reveal={revealBoard} />}
       {game && game.moves.length > 0 && <div ref={history} className={annotations ? "move-history graded" : "move-history"} aria-label="着法记录">
         {Array.from({ length: Math.ceil(game.moves.length / 2) }, (_, index) => <div key={index}>
@@ -343,7 +374,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
       </div>}
       {annotations && summary && game && job?.result && <MoveGrades summary={summary} annotations={annotations} moves={game.moves}
         report={job.result} ply={moment?.ply ?? historyPly ?? 0} select={selectMove} />}
-      {!connected && <div className="connect-panel">
+      {!connected && (!reviewing || source === "lichess") && <div className="connect-panel">
         <h2>{reviewing ? "从最近的棋局开始" : "连接 Lichess 开始对弈"}</h2>
         <p>{reviewing ? "同步已结束的对局，查看 Stockfish 评分、最佳着法和 AI 教练的讲解。" : "向好友发出挑战、匹配随机棋友，或选择不同等级的电脑对手。"}</p>
         <a href="#accounts" className="primary">连接 Lichess <ArrowRight size={16} /></a>
@@ -354,7 +385,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         setColor={setColor} task={task} openGame={openGame} />}
       {reviewing && game && live(game.status) && <p>请先结束当前对局，或从下方选择一盘已结束的棋局。</p>}
       {reviewing && completed && <DeepReview key={game.id} job={job} busy={busy}
-        start={() => startReview(game.id)} selected={moment?.ply} select={(target) => {
+        pgn={game.imported?.source === "pgn"} start={() => startReview(game.id)} selected={moment?.ply} select={(target) => {
           const entry = moments.find(item => item.ply === target);
           if (!entry) return;
           setMoment(entry);
@@ -382,7 +413,7 @@ export function GameWorkspace({ connected, ready, playing, reviewing }: {
         context={{ jobId: job.id, ...(position ? { ply: position.ply } : {}),
           ...(position && variation > 0 ? { variationStep: variation } : {}) }} />}
       {error && <p className="error" role="alert">{error}</p>}
-      {connected && <section className="recent-games">
+      {connected && (!reviewing || source === "lichess") && <section className="recent-games">
         <div className="card-actions"><h2>最近对局</h2><button disabled={busy} onClick={() => void task(async () => {
           const { items } = await requestJson<{ items: GameView[] }>("/v1/games");
           setRecent(items);

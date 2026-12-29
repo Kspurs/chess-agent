@@ -148,8 +148,8 @@ export class PostgresStore implements ProductStore {
   getReview(id: string) { return this.#get<ReviewArtifact>("reviews", id); }
   saveReview(review: ReviewArtifact) { return this.#set("reviews", review.id, review); }
   getReviewJob(id: string) { return this.#get<StoredReviewJob>("reviewJobs", id); }
-  saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId) {
-    return this.#set("reviewJobs", id, { owner, job, gameId });
+  saveReviewJob(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId, imported?: StoredReviewJob["imported"]) {
+    return this.#set("reviewJobs", id, { owner, job, gameId, ...(imported ? { imported } : {}) });
   }
   async pendingReviewJobs(): Promise<StoredReviewJob[]> {
     const rows = await this.sql`SELECT data FROM chess_state WHERE bucket = 'reviewJobs'

@@ -27,7 +27,7 @@ export function workflowError(error: unknown): ApiHttpError | undefined {
   }
   if (error instanceof PuzzleServiceError || error instanceof ReviewServiceError) {
     const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403
-      : error.code === "COMPLETED" || error.code === "NOT_COMPLETED" ? 409 : 400;
+      : error.code === "CONFLICT" || error.code === "COMPLETED" || error.code === "NOT_COMPLETED" ? 409 : 400;
     return new ApiHttpError(status, error.code, error.message);
   }
   return undefined;

@@ -127,7 +127,7 @@ export function App() {
     <div hidden={feature !== "puzzles"}><PuzzleWorkspace ready={ready} /></div>
     <div hidden={feature !== "play" && feature !== "review"}>
       <GameWorkspace key={connection.username ?? String(connection.lichessConnected)}
-        connected={connection.lichessConnected} ready={ready} playing={feature === "play"} reviewing={feature === "review"} />
+        chessCom={connection.chessCom?.username} connected={connection.lichessConnected} ready={ready} playing={feature === "play"} reviewing={feature === "review"} />
     </div>
     <div className="feature-page" hidden={feature !== "coach"}><Coach ready={ready} /></div>
     </div>

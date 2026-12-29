@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Fen, UciMove } from "@chess-agent/chess-domain";
 import { InMemoryChessPlatform } from "@chess-agent/platform-adapter";
 import { StockfishAnalysisService, UciProcessWorker, type EngineAnalysis, type EngineService } from "@chess-agent/engine";
-import type { Job, JobId, UserId } from "@chess-agent/shared-types";
+import type { GameId, Job, JobId, UserId } from "@chess-agent/shared-types";
 import { GameReviewService, type ReviewArtifact } from "./index.js";
 
 const userId = "user_1" as UserId;
@@ -54,6 +54,25 @@ describe("GameReviewService", () => {
       } finally { await worker.dispose(); }
     }, 20000
   );
+
+  it("resumes imported games from the saved main line without a platform request", async () => {
+    const platform = new InMemoryChessPlatform();
+    const read = vi.spyOn(platform, "getGame");
+    const imported = { source: "chesscom", username: "bob", color: "black", result: "1-0", moves: ["e4", "e5"] } as const;
+    const id = "import-job" as JobId;
+    const gameId = "chesscom-test" as GameId;
+    const saveReviewJob = vi.fn();
+    const service = new GameReviewService(platform, immediateEngine([20, -20, 20]), {}, {
+      getReview: async () => undefined, saveReview: async () => undefined, saveReviewJob
+    });
+    service.restoreJob({ owner: userId, job: { id, progress: 35, status: "running" }, gameId, imported });
+    await vi.waitFor(async () => expect(await service.getJob(id, userId)).toMatchObject({
+      status: "succeeded", result: { gameSummary: imported, analyzedPositions: 3, requestedBy: userId }
+    }));
+    expect(read).not.toHaveBeenCalled();
+    expect(saveReviewJob).toHaveBeenCalledWith(id, userId, expect.objectContaining({ status: "running" }), gameId, imported);
+    await expect(service.getJob(id, "someone" as UserId)).rejects.toThrow("User cannot access");
+  });
 
   it("rejects active games", async () => {
     const platform = new InMemoryChessPlatform();

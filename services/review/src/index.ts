@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ChessRules,
   validatePgn,
+  standardPgnMoves,
   type ChessGame,
   type Fen,
   type UciMove
@@ -35,6 +36,14 @@ export interface ReviewedPosition {
   readonly depth: number;
 }
 
+export interface ImportedReview {
+  readonly source: "pgn" | "chesscom";
+  readonly username?: string;
+  readonly color: "white" | "black";
+  readonly result: Exclude<ChessGame["result"], "*">;
+  readonly moves: readonly string[];
+}
+
 export interface ReviewArtifact {
   readonly id: ReviewId;
   readonly gameId: GameId;
@@ -46,6 +55,8 @@ export interface ReviewArtifact {
   readonly analyzedPositions: number;
   /** Optional for reviews saved before deep analysis was available. */
   readonly gameSummary?: {
+    readonly source?: ImportedReview["source"];
+    readonly username?: string;
     readonly color: "white" | "black";
     readonly result: ChessGame["result"];
     readonly moves: readonly string[];
@@ -64,16 +75,18 @@ export interface StoredReviewJob {
   readonly owner: UserId;
   readonly job: Job<ReviewArtifact>;
   readonly gameId?: GameId;
+  readonly imported?: ImportedReview;
 }
 
 export interface ReviewArtifactRepository {
   getReview(id: string): Promise<ReviewArtifact | undefined>;
   saveReview(value: ReviewArtifact): Promise<void>;
   getReviewJob?(id: string): Promise<StoredReviewJob | undefined>;
-  saveReviewJob?(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void>;
+  saveReviewJob?(id: string, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId, imported?: ImportedReview): Promise<void>;
 }
 
 export class GameReviewService {
+  readonly #imports = new Map<UserId, { gameId: GameId; jobId: JobId }>();
   readonly #jobs = new Map<JobId, Job<ReviewArtifact>>();
   readonly #reviews = new Map<ReviewId, ReviewArtifact>();
   readonly #owners = new Map<JobId, UserId>();
@@ -96,10 +109,21 @@ export class GameReviewService {
     this.#now = options.now ?? (() => new Date());
   }
 
-  async startReview(gameId: GameId, requestedBy: UserId): Promise<{ readonly jobId: JobId }> {
+  async startReview(gameId: GameId, requestedBy: UserId, imported?: ImportedReview): Promise<{ readonly jobId: JobId }> {
+    const active = imported && this.#imports.get(requestedBy);
+    if (active) {
+      if (active.gameId === gameId) return { jobId: active.jobId };
+      throw new ReviewServiceError("CONFLICT", "上一盘导入棋局仍在分析，请完成后再试。");
+    }
     const jobId = randomUUID() as JobId;
-    await this.#setJob(jobId, requestedBy, { id: jobId, status: "queued", progress: 0 }, gameId);
-    void this.#run(jobId, gameId, requestedBy);
+    if (imported) this.#imports.set(requestedBy, { gameId, jobId });
+    try {
+      await this.#setJob(jobId, requestedBy, { id: jobId, status: "queued", progress: 0 }, gameId, imported);
+    } catch (error) {
+      if (imported) this.#imports.delete(requestedBy);
+      throw error;
+    }
+    void this.#run(jobId, gameId, requestedBy, 0, imported);
     return { jobId };
   }
 
@@ -124,13 +148,13 @@ export class GameReviewService {
     return job;
   }
 
-  restoreJob({ job, owner, gameId }: StoredReviewJob): void {
+  restoreJob({ job, owner, gameId, imported }: StoredReviewJob): void {
     if (this.#jobs.has(job.id)) return;
     this.#jobs.set(job.id, job);
     this.#owners.set(job.id, owner);
     if (gameId && (job.status === "queued" || job.status === "running")) {
-      // Recheck ownership and replay against the engine's persistent analysis cache.
-      void this.#run(job.id, gameId, owner, job.progress);
+      if (imported) this.#imports.set(owner, { gameId, jobId: job.id });
+      void this.#run(job.id, gameId, owner, job.progress, imported);
     }
   }
 
@@ -140,13 +164,25 @@ export class GameReviewService {
     return review;
   }
 
-  async #run(jobId: JobId, gameId: GameId, requestedBy: UserId, previousProgress = 0): Promise<void> {
+  async #run(jobId: JobId, gameId: GameId, requestedBy: UserId, previousProgress = 0, imported?: ImportedReview): Promise<void> {
     try {
-      await this.#setJob(jobId, requestedBy, { id: jobId, status: "running", progress: Math.max(5, previousProgress) }, gameId);
-      const { game } = await this.platform.getGame(gameId);
-      assertReviewable(game, requestedBy);
-      validatePgn(await this.platform.exportPgn(gameId));
-      const positions = positionsFor(game);
+      await this.#setJob(jobId, requestedBy, { id: jobId, status: "running", progress: Math.max(5, previousProgress) }, gameId, imported);
+      let game: ChessGame;
+      if (imported) {
+        const moves = standardPgnMoves(imported.moves.join(" "));
+        game = {
+          id: gameId, mode: "human", provider: imported.source, status: "finished", variant: "standard",
+          result: imported.result, moves, currentFen: moves.at(-1)!.fenAfter,
+          ...(imported.color === "white" ? { whiteUserId: requestedBy } : { blackUserId: requestedBy })
+        };
+      } else {
+        game = (await this.platform.getGame(gameId)).game;
+        assertReviewable(game, requestedBy);
+        validatePgn(await this.platform.exportPgn(gameId));
+      }
+      const positions = imported
+        ? [new ChessRules().state().fen, ...game.moves.map(move => move.fenAfter)]
+        : positionsFor(game);
       const analyses: EngineAnalysis[] = [];
       for (let index = 0; index < positions.length; index += 1) {
         const { jobId: engineJobId } = await this.engine.submit({ fen: positions[index] as Fen, depth: this.#depth, multiPv: 2 });
@@ -155,14 +191,14 @@ export class GameReviewService {
           id: jobId,
           status: "running",
           progress: Math.max(previousProgress, 5 + Math.round(((index + 1) / positions.length) * 85))
-        }, gameId);
+        }, gameId, imported);
       }
       const reviewId = randomUUID() as ReviewId;
       const artifact: ReviewArtifact = {
         id: reviewId,
         gameId,
         requestedBy,
-        gameSummary: {
+        gameSummary: imported ?? {
           color: game.blackUserId === requestedBy ? "black" : "white",
           result: game.result,
           moves: game.moves.map((move) => move.san)
@@ -196,13 +232,16 @@ export class GameReviewService {
         progress: 100,
         error: { code: "BAD_REQUEST", message, retryable: false }
       });
+    } finally {
+      if (imported && this.#imports.get(requestedBy)?.jobId === jobId) this.#imports.delete(requestedBy);
     }
   }
 
-  async #setJob(jobId: JobId, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId): Promise<void> {
+  async #setJob(jobId: JobId, owner: UserId, job: Job<ReviewArtifact>, gameId?: GameId, imported?: ImportedReview): Promise<void> {
     this.#jobs.set(jobId, job);
     this.#owners.set(jobId, owner);
-    await this.repository?.saveReviewJob?.(jobId, owner, job, gameId);
+    if (imported) await this.repository?.saveReviewJob?.(jobId, owner, job, gameId, imported);
+    else await this.repository?.saveReviewJob?.(jobId, owner, job, gameId);
   }
 
   async #waitForAnalysis(jobId: JobId): Promise<EngineAnalysis> {
@@ -215,7 +254,7 @@ export class GameReviewService {
   }
 }
 
-export type ReviewServiceErrorCode = "NOT_FOUND" | "NOT_COMPLETED" | "FORBIDDEN" | "ENGINE_FAILED" | "UNSUPPORTED_VARIANT";
+export type ReviewServiceErrorCode = "CONFLICT" | "NOT_FOUND" | "NOT_COMPLETED" | "FORBIDDEN" | "ENGINE_FAILED" | "UNSUPPORTED_VARIANT";
 
 export class ReviewServiceError extends Error {
   constructor(readonly code: ReviewServiceErrorCode, message: string) {

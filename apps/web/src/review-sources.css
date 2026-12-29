@@ -1,0 +1,15 @@
+.review-sources, .import-list { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.review-sources .segments button { flex: 1; padding-inline: 2px; min-height: 33px; }
+.review-sources form, .import-options, .import-caption { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.review-sources form input { flex: 1; min-width: 0; }
+.review-sources form button, .import-caption button { flex-shrink: 0; }
+.import-caption strong { overflow-wrap: anywhere; }
+.import-options label { display: flex; gap: 5px; align-items: center; color: var(--purple); font-size: 13px; position: relative; }
+.import-options input { position: absolute; inset: 0; width: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+.import-options label:focus-within { outline: 2px solid var(--purple); }
+.review-sources textarea { resize: vertical; font-family: monospace; }
+.import-list { max-height: 345px; overflow-y: auto; gap: 6px; }
+.import-list button { min-height: 58px; justify-content: space-between; text-align: left; }
+.import-list button span:first-child { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.import-list button span:last-child { flex-shrink: 0; }
+.review-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%; }

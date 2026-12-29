@@ -97,6 +97,14 @@ async function apiError(response: Response): Promise<string> {
 }
 
 export interface GameView {
+  readonly imported?: {
+    readonly source: "chesscom" | "pgn";
+    readonly white: string;
+    readonly black: string;
+    readonly username?: string;
+    readonly playedAt?: string;
+    readonly pgn: string;
+  };
   readonly id: string;
   readonly mode: "computer" | "human";
   readonly variant: string;

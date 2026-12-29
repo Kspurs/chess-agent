@@ -188,6 +188,25 @@ export function validatePgn(value: unknown): Pgn {
 export function standardPgnMoves(pgn: string): ChessMove[] {
   const chess = new Chess();
   chess.loadPgn(pgn);
+  return standardHistory(chess);
+}
+
+/** Read one completed game. Only the main line is used as engine input. */
+export function completedPgn(pgn: string) {
+  const chess = new Chess();
+  chess.loadPgn(pgn.trim().replace(/^\uFEFF/u, ""));
+  const headers = chess.getHeaders();
+  if (headers.Variant && !/^(standard|chess|normal)$/iu.test(headers.Variant)) throw new TypeError("Unsupported variant");
+  const moves = standardHistory(chess);
+  const mate = chess.isCheckmate() ? (chess.turn() === "w" ? "0-1" : "1-0") : undefined;
+  const result = headers.Result === "*" || !headers.Result ? mate ?? (chess.isDraw() ? "1/2-1/2" : undefined) : headers.Result;
+  if ((result !== "1-0" && result !== "0-1" && result !== "1/2-1/2") || (mate && mate !== result)) {
+    throw new TypeError("Invalid result");
+  }
+  return { moves, result: result as Exclude<GameResult, "*">, white: headers.White, black: headers.Black };
+}
+
+function standardHistory(chess: Chess): ChessMove[] {
   const moves = chess.history({ verbose: true });
   if (moves[0]?.before !== DEFAULT_POSITION) throw new TypeError("expected a standard game with moves");
   return moves.map((move, index) => {

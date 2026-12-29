@@ -25,6 +25,31 @@ const note = { ply: 6, best: "g6", text: "漏掉了白后在 f7 的将杀威胁�
 const commentary = { summary: "黑方漏防。", notes: [note], training: "练习一步杀。" };
 
 describe("deep review", () => {
+  it("uses the requested Chess.com player for history and never mixes linked history into PGN", async () => {
+    const unused = () => { throw new Error("unused"); };
+    const loadGames = vi.fn(async () => []);
+    const app = createApi({
+      authenticate: { authenticate: async () => user },
+      agent: { run: unused }, connectionStatus: async () => ({ lichessConnected: true, username: "other" }),
+      strength: { loadGames, analyze: unused },
+      workflows: { platform: unused, hasOngoingGames: async () => false,
+        puzzles: { createPuzzle: unused, getPuzzle: unused, getHint: unused, trainingProfile: unused },
+        reviews: () => ({ startReview: unused, getJob: async (id: JobId) => ({
+          id, status: "succeeded", progress: 100, result: { ...review, gameSummary: {
+            ...game, ...(id === "pgn" ? { source: "pgn" as const } : { source: "chesscom" as const, username: "bob" })
+          } }
+        }) }) }
+    });
+    try {
+      for (const id of ["pgn", "chesscom"]) {
+        const url = "/v1/reviews/" + id + "/deep";
+        expect((await app.inject({ method: "POST", url })).statusCode).toBe(202);
+        await vi.waitFor(async () => expect((await app.inject(url)).json().status).toBe("succeeded"));
+      }
+      expect(loadGames).toHaveBeenCalledExactlyOnceWith("chesscom", "bob", expect.any(AbortSignal));
+    } finally { await app.close(); }
+  });
+
   it("rates only the player's choices and uses mover-relative mate scores and legal notation", () => {
     const { report, evidence } = buildReport(review, game);
     expect(report.phases.map(p => p.count)).toEqual([3, 0, 0]);

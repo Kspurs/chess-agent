@@ -1,3 +1,4 @@
+import { registerReviewImports } from "./review-imports.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { AgentRuntimeError, type AgentRunResult } from "@chess-agent/agent-runtime";
@@ -166,6 +167,8 @@ export function createApi(options: ApiOptions): FastifyInstance {
 
   const workflows = options.workflows;
   if (workflows !== undefined) {
+    const imports = new UserRateLimiter(15, options.now);
+    registerReviewImports(app, options.authenticate, workflows, checkPlay, owner => imports.take(owner), options.strength?.loadGames);
     registerWorkflows(app, workflows, options.authenticate, events, owners, options.gameSync);
     registerSeeks(app, options.authenticate, workflows);
     registerDeepReview(app, options, workflows, strength, checkPlay, takeCoach);

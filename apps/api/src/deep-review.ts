@@ -24,8 +24,9 @@ export function registerDeepReview(
   const now = () => options.now?.().getTime() ?? Date.now();
   const expired = (entry: Entry) => entry.done !== undefined && now() - entry.done >= 30 * 60_000;
 
-  async function history(owner: UserId) {
-    if (!strength) return;
+  async function history(owner: UserId, game: NonNullable<ReviewArtifact["gameSummary"]>) {
+    if (!strength || game.source === "pgn") return;
+    if (game.source === "chesscom" && game.username) return strength(owner, "chesscom", game.username);
     const account = await options.connectionStatus?.(owner);
     if (account?.lichessConnected && account.username) return strength(owner, "lichess", account.username);
     const chesscom = await options.chessComLinks?.get(owner);
@@ -43,7 +44,7 @@ export function registerDeepReview(
         gameSummary = { color: game.blackUserId === owner ? "black" : "white", result: game.result,
           moves: game.moves.map(m => m.san) };
       }
-      const profile = await history(owner).catch(() => undefined);
+      const profile = await history(owner, gameSummary).catch(() => undefined);
       await checkPlay(owner);
       entry.job = { ...entry.job, stage: "AI 教练正在讲解关键着法", progress: 75 };
       const { report, evidence } = buildReport(artifact, gameSummary, profile);
@@ -88,7 +89,7 @@ export function registerDeepReview(
       }
     }
     if (active >= 5 || jobs.size >= 500) throw new ApiHttpError(429, "RATE_LIMITED", "复盘任务繁忙，请稍后重试。");
-    const entry: Entry = { owner, job: { id, status: "running", stage: "正在对照最近 50 局棋力表现", progress: 20 } };
+    const entry: Entry = { owner, job: { id, status: "running", stage: review.result.gameSummary?.source === "pgn" ? "正在梳理本局关键着法" : "正在对照最近 50 局棋力表现", progress: 20 } };
     jobs.set(id, entry);
     void run(entry, review.result, request.id);
     return reply.code(202).send(entry.job);

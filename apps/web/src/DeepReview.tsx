@@ -4,7 +4,8 @@ import type { DeepReviewJob } from "@chess-agent/shared-types";
 import { requestJson, type ReviewJob } from "./index.js";
 import "./deep-review.css";
 
-export function DeepReview({ job, busy, start, select, selected }: {
+export function DeepReview({ job, busy, start, select, selected, pgn }: {
+  pgn?: boolean;
   job: ReviewJob | undefined;
   busy: boolean;
   start: () => Promise<string>;
@@ -76,7 +77,7 @@ export function DeepReview({ job, busy, start, select, selected }: {
     {!report?.ai && <button className="primary" disabled={busy || loading} onClick={() => void review()}>
       <Sparkles size={16} />{loading ? (active?.stage ?? "正在逐步分析棋局…") : report ? "重试 AI 讲解" : "一键 AI 深度复盘"}
     </button>}
-    {!report && !loading && !engineBusy && !job?.result && <small>逐步分析本局，结合最近最多 50 局给出训练建议。</small>}
+    {!report && !loading && !engineBusy && !job?.result && <small>{pgn ? "按所选视角分析本局，讲解关键着法并给出训练建议。" : "逐步分析本局，结合最近最多 50 局给出训练建议。"}</small>}
     {error && <p className="error" role="alert">{error}</p>}
     {report && <>
       <header><Sparkles size={17} /><h2>{report.ai ? "AI 深度复盘" : "引擎报告"}</h2>
