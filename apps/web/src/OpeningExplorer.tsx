@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, BookOpen, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, GitBranch, Search, X } from "lucide-react";
+import { ArrowUpDown, BookOpen, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, GitBranch, Search, Sparkles, X } from "lucide-react";
 import { Board, START_FEN } from "./Board.js";
 import { continuations, indexLines, linePositions, matchesOpening, normalizeSearch, variationName, type OpeningLine } from "./opening-library.js";
+import { lineIntents } from "./opening-intent.js";
 import { useLibrary } from "./Learning.js";
 import type { OpeningLesson } from "./index.js";
 import "./openings.css";
@@ -34,9 +35,12 @@ export function OpeningExplorer() {
   const example = lesson && featured(lesson);
   const current = selection ?? entries.find((item) => item.moves === example?.moves) ?? example;
   const positions = useMemo(() => selection ? linePositions(selection) : lesson?.positions, [selection, lesson]);
+  const intents = useMemo(() => lineIntents(positions ?? []), [positions]);
   const last = (positions?.length ?? 1) - 1;
   const at = Math.min(last, step ?? last);
   const position = positions?.[at];
+  const intent = intents[at - 1];
+  const moveLabel = at ? Math.ceil(at / 2) + (at % 2 ? ". " : "... ") + position?.san : "初始局面";
   const branches = useMemo(() => continuations(entries, current?.moves ?? "", at), [entries, current?.moves, at]);
   const variations = useMemo(() => {
     const rank = (line: OpeningLine) => {
@@ -100,7 +104,7 @@ export function OpeningExplorer() {
       <div className="variation-nav study-steps">
         <button aria-label="回到开局" disabled={!at} onClick={() => setStep(0)}><ChevronsLeft size={16} /></button>
         <button aria-label="上一步" disabled={!at} onClick={() => setStep(at - 1)}><ChevronLeft size={16} /></button>
-        <span aria-live="polite">{at ? Math.ceil(at / 2) + (at % 2 ? ". " : "... ") + position?.san : "初始局面"} <small>{at} / {last}</small></span>
+        <span aria-live="polite">{moveLabel} <small>{at} / {last}</small></span>
         <button aria-label="下一步" disabled={at >= last} onClick={() => setStep(at + 1)}><ChevronRight size={16} /></button>
         <button aria-label="到最后一步" disabled={at >= last} onClick={() => setStep(last)}><ChevronsRight size={16} /></button>
       </div>
@@ -109,6 +113,13 @@ export function OpeningExplorer() {
       {(lessons.loading || library.loading) && <p role="status">正在加载开局…</p>}
       {(lessons.error || library.error) && <button onClick={() => { lessons.refresh(); library.refresh(); }}>重新加载开局库</button>}
       {lesson && current && <>
+        <aside className="opening-intent" aria-label="AI 着法讲解" aria-live="polite" aria-atomic="true">
+          <h3><Sparkles size={16} aria-hidden />AI 讲解<span>{moveLabel}</span>{intent?.title}</h3>
+          {intent ? <>
+            <p>{intent.purpose}</p>
+            <div className="intent-question"><b>想一想</b>{intent.hint}</div>
+          </> : <p>点击下一步或选择下方的着法，看看双方每一步想做什么。</p>}
+        </aside>
         <div className="lesson-name"><BookOpen size={16} />{lesson.name}<small>{current.eco}</small></div>
         <p>{lesson.summaryZh ?? lesson.summary}</p>
         <div className="study-line">

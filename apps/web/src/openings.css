@@ -38,3 +38,9 @@ body:has(.opening-library[open], .appearance[open]) { overflow: hidden; }
   .opening-library .panel-title { gap: 4px; flex-wrap: wrap; }
   .opening-library label input { font-size: 14px; }
 }
+.opening-intent { padding: 14px 16px; background: var(--tint); border-radius: 12px; }
+.opening-intent h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 14px; color: var(--purple); }
+.opening-intent h3 span { margin-inline: auto 2px; font-variant-numeric: tabular-nums; color: var(--body); }
+.study-panel .opening-intent p { margin-top: 9px; font-size: 14px; line-height: 1.75; color: var(--body); }
+.intent-question { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 9px; line-height: 1.65; color: var(--body); font-size: 13px; }
+.intent-question b { color: var(--purple); margin-right: 8px; }
